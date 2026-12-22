@@ -1,0 +1,329 @@
+# =====================================================================
+# 《青屿·归零》角色分工配置 —— 全仓库唯一真相源
+# ---------------------------------------------------------------------
+# 维护者：主程（lead）
+# 改完要同步：
+#   1) .github/CODEOWNERS          目录归属 / PR 自动评审人
+#   2) docs/分工与协作规范.md       文字版说明
+# 校验：python tools/validate_config.py
+# =====================================================================
+schema: 1
+updated: 2026-12-22
+
+project:
+  name: 青屿·归零
+  subtitle: 碳中和孤岛修复计划
+  genre: 近未来 · 智慧能源 · 生态修复 3D 动作 RPG
+  engine: Godot 4.8
+  language: GDScript
+  renderer: Forward+
+  play_time: 10–15 分钟
+  rng_seed: 20260401
+  docs:
+    creative: docs/青屿归零_创意设计文档.docx
+    technical: docs/青屿归零_技术实现文档.docx
+
+# 分工原则（吵架前先回来读这五条）
+principles:
+  - 按目录边界分工：只改自己 owns 的路径，要动别人的先提 issue
+  - 数值只写在 data/*.json，代码里不写死数字；改数值是策划的事，程序只读
+  - 接口（GameState 字段、信号名、场景路径）由主程仲裁，变更要全组同步
+  - main 永远可运行：所有改动走分支 + PR + 至少 1 人评审
+  - 每个交付物都有 done_when，能演示、能复现才算完成
+
+milestones:
+  - id: M0
+    name: 立项
+    due: 第 1 周
+    exit: 仓库就绪 · 两份文档入库 · 分工确认 · team/roster.yaml 填完
+  - id: M1
+    name: 骨架可运行
+    due: 第 2 周
+    exit: project.godot 就绪 · 玩家能在码头移动 · 相机跟随
+  - id: M2
+    name: 战斗闭环
+    due: 第 3–4 周
+    exit: 击败怪①掉芯片 → 升级 → 穿绝缘护甲后同一只怪伤害下降
+  - id: M3
+    name: 内容完整
+    due: 第 5–6 周
+    exit: 三种怪 + Boss 三节点破盾 + 五区连通 + 信标传送 + 存档重试 + 音效接入
+  - id: M4
+    name: 验收答辩
+    due: 第 7 周
+    exit: T1–T7 全过 · 演示录屏 · AI 协作记录 · 资源清单 · 提交目录检查
+
+cadence:
+  standup: 每周一次 15 分钟站会（上周完成 / 本周计划 / 卡点）
+  test_report: 每周五前更新 tests/测试记录.md
+  review_sla: PR 24 小时内评审；代码类 PR 主程必须审
+  arbitration:
+    数值与体验: 策划拍板，用 tests/ 的数据说话
+    技术方案与接口: 主程拍板
+    跨角色取舍: 站会讨论，主程记录结论
+
+# ---------------------------------------------------------------------
+# 五个角色
+#   owns         可写目录（对应 CODEOWNERS）
+#   deliverables 交付物，done_when 是验收口径
+#   handoff      交给谁、交什么
+# ---------------------------------------------------------------------
+roles:
+  - id: art
+    name: 美术
+    title: 视觉与资产负责人
+    focus: 把「污染 vs 净化」的二元色彩叙事做成看得见、认得出的低模资产与特效
+    owns:
+      - assets/models/
+      - assets/textures/
+      - assets/ui/
+      - assets/vfx/
+    deliverables:
+      - id: A1
+        item: 色彩与风格规范（污染区暗红/锈橙/浊紫，净化区青蓝/亮白/生态绿；红=敌方攻击与过载，青=净化与玩家能量，金=可拾取）
+        done_when: 色值表与参考图写入 assets/ui/style_guide.md，全组确认
+        milestone: M1
+      - id: A2
+        item: 主角「青鸾-07」低模（青白主色 + 橙黄能量核心 + 肩部净化模块 + 手部电能工具）
+        done_when: 导入 assets/models/，能量核心发光可随能量/等级调节
+        milestone: M2
+      - id: A3
+        item: 三种怪与 Boss 造型（无人机 / 浮游体 / 电容兽 / 污染母巢 + 3 个泄能节点）
+        done_when: 四个模型靠轮廓与配色一眼区分，节点高亮可被脚本开关
+        milestone: M3
+      - id: A4
+        item: 五个区域场景块与道具（码头 / 光伏阵列 / 风电坡地 / 储能站核心 / 岛心；装备 / 信标 / 区域门 / 芯片）
+        done_when: 地面导向光带与区域门标识清晰可读，主路线不迷路
+        milestone: M3
+      - id: A5
+        item: UI 素材与特效（HUD / 属性面板 / 交互提示；电弧、净化光波、护盾破碎、芯片吸附粒子）
+        done_when: 粒子与着色器在 Godot 4.8 内直接可用，帧率稳定
+        milestone: M3
+      - id: A6
+        item: 资源清单与许可证登记（CC0 / 可商用优先：Kenney、Quaternius、Sketchfab）
+        done_when: assets/资源清单.md 每项都有来源、作者、许可证
+        milestone: M4
+    handoff:
+      - to: lead
+        what: 资产按命名规范入库并登记资源清单后，通知主程/程序接入
+      - to: misc
+        what: 需要配音效的视觉事件清单（攻击 / 受击 / 技能 / 拾取 / 升级 / 破盾）
+
+  - id: design
+    name: 策划
+    title: 数值与玩法机制负责人
+    focus: 把专业概念翻译成可调数值与可验证规则，让「为什么这样设计」答得上来
+    owns:
+      - data/
+      - docs/design/
+    deliverables:
+      - id: D1
+        item: 四张数值表定稿（data/enemies.json · equipment.json · level_up.json · regions.json）
+        done_when: 字段与技术文档第三章一致，json 校验通过，改数值不用动代码
+        milestone: M1
+      - id: D2
+        item: 玩法机制规格（伤害公式、暴击与命中、0.4s 无敌帧、技能冷却、Boss 三节点破盾状态机、区域门/信标/复活规则）
+        done_when: 写入 docs/design/玩法机制规格.md，程序照此实现无需口头补充
+        milestone: M1
+      - id: D3
+        item: 成长曲线与平衡（exp_to_next = round(100×1.35^(level-1))；每级 max_hp+20 / attack+3 / defense+2 / speed+0.2；3 件装备加成）
+        done_when: 实测通关 10–15 分钟，给出各区域推荐等级与用时
+        milestone: M2
+      - id: D4
+        item: 关卡路线与验收点映射（五区 + 两条支线 → 最低完成线 9 步闭环）
+        done_when: regions.json 与创意文档 3.2 表格逐行对得上
+        milestone: M1
+      - id: D5
+        item: 数值验证表（穿绝缘护甲前后同怪承伤对比、破盾前后对 Boss 伤害对比）
+        done_when: 给打杂测试与答辩演示直接可用的对照数据
+        milestone: M2
+    handoff:
+      - to: lead
+        what: 数值字段变更先与主程确认读取方（EnemyBase / EquipmentSystem / GameState）
+      - to: dev
+        what: 机制规格写清「输入—判定—输出」与边界情形
+      - to: misc
+        what: 提供 T1–T7 的期望数值，作为测试判定依据
+
+  - id: lead
+    name: 主程
+    title: 技术负责人 / 架构与集成
+    focus: 保证 main 随时可运行，守住 GameState 单一真相源，对接口和合并做最终仲裁
+    owns:
+      - project.godot
+      - scripts/autoload/
+      - scripts/systems/
+      - scripts/combat/
+      - scenes/levels/
+      - .github/
+      - team/
+      - tools/
+    deliverables:
+      - id: L1
+        item: 工程骨架（project.godot：输入映射 move_forward/back/left/right、attack、skill、interact、dodge；Forward+；注册 Autoload GameState）
+        done_when: Godot 4.8 打开无报错，目录与技术文档 1.2 一致
+        milestone: M1
+      - id: L2
+        item: GameState 单例（等级/经验/生命/能量/基础属性/已装备/已净化区域/存档点/当前区域 + stats_changed 信号）
+        done_when: 跨场景切换状态不丢，UI 通过信号刷新
+        milestone: M1
+      - id: L3
+        item: 核心系统（DamageCalculator、Hitbox、SkillCooldown、EquipmentSystem、DropSystem、SaveSystem、LevelSystem）
+        done_when: 伤害公式集中在一处可单测，装备加成统一走重算入口
+        milestone: M2
+      - id: L4
+        item: 关卡连接与传送（RegionGate 前置净化自动开启、Beacon 传送已净化区域、change_scene_to_file 状态保存与还原）
+        done_when: 五区按路线走通，信标可回传且属性不丢
+        milestone: M3
+      - id: L5
+        item: 代码评审与集成（PR 必审、接口仲裁、每周合并可运行版本、固定随机种子 seed(20260401)）
+        done_when: main 上每个提交都能跑通当前里程碑
+        milestone: M2–M4
+      - id: L6
+        item: 答辩技术串讲（数据怎么流转：GameState → 战斗 / 掉落 / 装备 / UI）
+        done_when: 每个组员能讲清自己模块的输入—处理—输出
+        milestone: M4
+    handoff:
+      - to: dev
+        what: 接口签名与场景路径清单，变更提前一天通知
+      - to: design
+        what: 数值表读取字段以 EnemyBase._ready() 实际读取为准
+
+  - id: dev
+    name: 程序
+    title: 玩法实现（玩家 / 敌人 / Boss / UI）
+    focus: 把机制规格变成手感，先跑通再打磨
+    owns:
+      - scripts/player/
+      - scripts/enemies/
+      - scripts/ui/
+      - scenes/player/
+      - scenes/enemies/
+      - scenes/props/
+      - scenes/ui/
+    deliverables:
+      - id: P1
+        item: 玩家控制（CharacterBody3D + 胶囊碰撞 + 相机 + 动画 + Hitbox；WASD 按相机朝向在 XZ 平面移动 move_and_slide；相机 lerp 平滑；Shift 冲刺耗能并冷却；受击 0.4s 无敌帧）
+        done_when: 码头可自由移动转向，冲刺与受击手感可演示
+        milestone: M1
+      - id: P2
+        item: 三种怪 AI（Drone：PATROL→CHASE→ATTACK + 正弦浮动；Wisp：保持 IDEAL_DISTANCE + 投射物；CapacitorBeast：CHARGE→WINDUP→SLAM + 红圈预警），均继承 EnemyBase
+        done_when: 三种怪行为差异肉眼可辨，死亡正确走掉落
+        milestone: M2
+      - id: P3
+        item: Boss「污染母巢」（护盾减伤 90% + 3 个 EnergyNode + 周期污染波 + 召唤无人机；SHIELDED→NODE_BREAK→EXPOSED→PHASE_RESET→DEFEATED）
+        done_when: 破盾前打主体几乎无效，击破 3 节点后伤害恢复正常
+        milestone: M3
+      - id: P4
+        item: UI 绑定（HUD / AttributePanel / ResultPanel / Dialog；监听 GameState 信号；属性变化高亮跳动；日志翻页）
+        done_when: 升级、换装、拾取时界面数字立刻变化
+        milestone: M3
+      - id: P5
+        item: 道具与交互（Equipment / Chip / Beacon / RegionGate 的「按 E」提示与交互）
+        done_when: 靠近弹出提示、按键生效、离开消失
+        milestone: M3
+    handoff:
+      - to: misc
+        what: 每个可测版本在 PR 里写清「测什么、怎么测」，提测即冻结该分支
+      - to: lead
+        what: 需要新接口或新字段先提 issue，不私自改 GameState 结构
+
+  - id: misc
+    name: 打杂
+    title: 音效 + 测试 + 归档
+    focus: 让问题在答辩前暴露，让声音和证据都齐全
+    owns:
+      - assets/audio/
+      - tests/
+      - docs/AI协作记录.md
+    deliverables:
+      - id: M1
+        item: 音效清单与来源（攻击 / 受击 / 技能 / 拾取 / 升级 / 破盾 / UI 点击 / 区域切换 / Boss 阶段 / BGM，CC0 或可商用）
+        done_when: 清单进 assets/资源清单.md，每项有来源、作者、许可证
+        milestone: M1
+      - id: M2
+        item: 音效接入（assets/audio/ 按「事件名_变体」命名，配合程序挂到 AudioStreamPlayer）
+        done_when: 关键事件都有声，无爆音、无缺失
+        milestone: M3
+      - id: M3
+        item: 测试用例执行（技术文档 5.1 的 T1–T7 逐条执行）
+        done_when: tests/测试记录.md 每行都有步骤、实际结果、结论与证据
+        milestone: M2–M4
+      - id: M4
+        item: 边界与回归（能量不足或冷却中按技能不触发；未解锁区域门不可通行；Boss 护盾未破攻击无效；生命归零重试保留等级装备、仅重置当前区怪）
+        done_when: 每轮回归覆盖四条边界，结果可复现
+        milestone: M3
+      - id: M5
+        item: Bug 单与复现（用「打杂（测试）」issue 模板提交，含复现步骤、期望/实际、严重度）
+        done_when: 每个 Bug 能被程序按单复现并关闭
+        milestone: M2–M4
+      - id: M6
+        item: 归档（3–5 分钟演示录屏、AI 协作记录汇总、提交目录检查）
+        done_when: 录屏按创意文档 3.4 脚本走完，提交目录清单逐项打勾
+        milestone: M4
+    handoff:
+      - to: dev
+        what: 可复现的 Bug 单 + 版本号 / 分支名
+      - to: lead
+        what: 每轮测试结论（可测 / 阻塞项 / 回归结果）
+
+# ---------------------------------------------------------------------
+# 配置文件归属表：哪个文件归谁改、什么时候改
+# ---------------------------------------------------------------------
+configs:
+  - path: team/roles.yaml
+    owner: lead
+    purpose: 分工唯一真相源（角色 / 目录 / 交付物 / 里程碑 / 配置归属）
+    when: 分工或交付物调整时
+  - path: team/roster.yaml
+    owner: lead
+    purpose: 成员名单与 GitHub 用户名
+    when: 成员确定或变动时
+  - path: .github/CODEOWNERS
+    owner: lead
+    purpose: 路径 → 评审人，PR 自动 @ 对应角色
+    when: 填完 roster 后同步
+  - path: .github/labels.yml
+    owner: lead
+    purpose: "标签目录（role: / type: / status: / priority:）"
+    when: 标签体系调整时
+  - path: .github/ISSUE_TEMPLATE/
+    owner: lead
+    purpose: 五个角色各一套 issue 表单
+    when: 协作流程调整时
+  - path: .github/PULL_REQUEST_TEMPLATE.md
+    owner: lead
+    purpose: PR 自检清单
+    when: 协作流程调整时
+  - path: data/enemies.json
+    owner: design
+    purpose: 三种怪与 Boss 的生命 / 攻击 / 防御 / 速度 / 经验 / 掉落 / AI 参数
+    when: 平衡调整（改完跑校验）
+  - path: data/equipment.json
+    owner: design
+    purpose: 3 件装备的属性加成、抗性与特效标志
+    when: 装备调整（改完跑校验）
+  - path: data/level_up.json
+    owner: design
+    purpose: 升级经验曲线、每级属性增量、初始属性与战斗基础参数
+    when: 成长曲线调整（改完跑校验）
+  - path: data/regions.json
+    owner: design
+    purpose: 区域编号、场景路径、前置解锁、怪物编成、拾取与信标配置
+    when: 关卡结构或编成调整（改完跑校验）
+  - path: project.godot
+    owner: lead
+    purpose: 工程配置、输入映射、Autoload 注册
+    when: 新增输入动作或单例时
+  - path: tests/测试记录.md
+    owner: misc
+    purpose: T1–T7 与边界用例的执行记录
+    when: 每轮测试后
+  - path: assets/资源清单.md
+    owner: misc
+    purpose: 所有美术 / 音效资产的来源、作者、许可证登记
+    when: 新增任何外部资产时（美术与打杂共同维护）
+  - path: docs/AI协作记录.md
+    owner: misc
+    purpose: 课程要求的 AI 使用记录（工具、提示词、验证方式）
+    when: 每次用 AI 产出内容后

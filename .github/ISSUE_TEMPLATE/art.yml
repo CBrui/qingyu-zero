@@ -1,0 +1,74 @@
+name: "🎨 美术 · 资产任务"
+description: 模型 / 贴图 / UI / 特效 等视觉资产的制作或修改
+title: "[美术] "
+labels: ["role:art"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提之前先对照《创意设计文档》第四章「美术风格」，确认要做的对象与配色语义：
+        红 = 敌方攻击与过载，青 = 净化与玩家能量，金 = 可拾取。
+        验收标准（done_when）要写成能演示、能检查的条件。
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: 资产类型
+      options:
+        - 主角 / 角色
+        - 普通怪
+        - Boss
+        - 场景块 / 环境
+        - 道具（装备 / 信标 / 区域门 / 芯片）
+        - UI 素材
+        - 特效 / 粒子
+        - 风格规范 / 色板
+    validations:
+      required: true
+
+  - type: input
+    id: ref
+    attributes:
+      label: 对应设定
+      description: 引用创意设计文档的章节或具体对象
+      placeholder: "例：4.3 怪① 漏电巡检无人机（悬浮四旋翼 + 不稳定电弧）"
+    validations:
+      required: true
+
+  - type: textarea
+    id: detail
+    attributes:
+      label: 需求描述
+      description: 造型、配色、轮廓、面数、是否需要可开关的发光部件
+      placeholder: "青白主色 + 橙黄能量核心；核心发光要能随能量 / 等级变化"
+    validations:
+      required: true
+
+  - type: textarea
+    id: done
+    attributes:
+      label: 验收标准（done_when）
+      placeholder: "导入 assets/models/ 后 Godot 4.8 打开无报错；轮廓与配色能与另外两个怪一眼区分"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: milestone
+    attributes:
+      label: 目标里程碑
+      options:
+        - M1 骨架可运行
+        - M2 战斗闭环
+        - M3 内容完整
+        - M4 验收答辩
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 提交前自查
+      options:
+        - label: 若是外部资源，已在 assets/资源清单.md 登记来源 / 作者 / 许可证（CC0 或明确可商用）
+        - label: 命名符合规范（char_ / enemy_ / boss_ / prop_ / t_ / ui_ / vfx_）
+        - label: 面数在预算内（主角 ≤ 8k、小怪 ≤ 3k、Boss ≤ 15k、单个场景块 ≤ 20k）

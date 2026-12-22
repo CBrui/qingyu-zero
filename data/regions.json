@@ -1,0 +1,131 @@
+{
+  "_meta": {
+    "owner": "design",
+    "status": "draft-v0.1",
+    "source": "创意设计文档 3.2 / 技术实现文档 2.7 / 第三章",
+    "note": "requires = 解锁前置（这些区域已净化后区域门才打开）；branch_of = 该支线挂在哪个区域下（不单独占场景文件，场景内岔路实现）；scene 为 null 表示并入父区域场景",
+    "monster_note": "monsters[].enemy 引用 enemies.json 的 id，count 为本区数量"
+  },
+  "regions": [
+    {
+      "id": "dock",
+      "name": "码头登陆区",
+      "type": "main",
+      "role": "入口 / 安全区",
+      "scene": "res://scenes/levels/Dock.tscn",
+      "requires": [],
+      "auto_clear": true,
+      "beacon": true,
+      "checkpoint": false,
+      "monsters": [],
+      "pickups": [],
+      "story": ["intro_tutorial"],
+      "acceptance": "入口、玩家能开始游戏并移动交互"
+    },
+    {
+      "id": "solar_array",
+      "name": "光伏阵列区",
+      "type": "main",
+      "role": "主路线 · 怪物区 1",
+      "scene": "res://scenes/levels/SolarArray.tscn",
+      "requires": ["dock"],
+      "auto_clear": false,
+      "beacon": false,
+      "checkpoint": false,
+      "monsters": [
+        { "enemy": "drone", "count": 3 }
+      ],
+      "pickups": [],
+      "story": [],
+      "acceptance": "第 1 种普通怪、经验来源、教学战斗"
+    },
+    {
+      "id": "maintenance_tunnel",
+      "name": "支线·维修通道",
+      "type": "branch",
+      "branch_of": "solar_array",
+      "role": "支线",
+      "scene": null,
+      "requires": ["dock"],
+      "auto_clear": false,
+      "beacon": false,
+      "checkpoint": false,
+      "monsters": [],
+      "pickups": [
+        { "type": "equipment", "id": "insulated_armor" }
+      ],
+      "story": [],
+      "acceptance": "支线、可获取装备① 绝缘护甲"
+    },
+    {
+      "id": "wind_slope",
+      "name": "风电坡地",
+      "type": "main",
+      "role": "主路线 · 怪物区 2",
+      "scene": "res://scenes/levels/WindSlope.tscn",
+      "requires": ["solar_array"],
+      "auto_clear": false,
+      "beacon": false,
+      "checkpoint": false,
+      "monsters": [
+        { "enemy": "wisp", "count": 3 }
+      ],
+      "pickups": [],
+      "story": [],
+      "acceptance": "第 2 种怪、镜头跟随、装备② 脉冲电刃来源（怪② 掉落）"
+    },
+    {
+      "id": "purification_deck",
+      "name": "支线·净化观测台",
+      "type": "branch",
+      "branch_of": "wind_slope",
+      "role": "支线 · 存档点",
+      "scene": null,
+      "requires": ["solar_array"],
+      "auto_clear": false,
+      "beacon": true,
+      "checkpoint": true,
+      "heal_supply": true,
+      "monsters": [],
+      "pickups": [],
+      "story": [],
+      "acceptance": "关卡容错、失败 / 重试"
+    },
+    {
+      "id": "storage_core",
+      "name": "储能站核心",
+      "type": "main",
+      "role": "主路线 · 怪物区 3",
+      "scene": "res://scenes/levels/StorageCore.tscn",
+      "requires": ["wind_slope"],
+      "auto_clear": false,
+      "beacon": false,
+      "checkpoint": false,
+      "monsters": [
+        { "enemy": "capacitor_beast", "count": 2 }
+      ],
+      "pickups": [
+        { "type": "equipment", "id": "storage_boots" }
+      ],
+      "story": ["gaia_log_truth"],
+      "acceptance": "第 3 种怪、装备③ 储能推进靴、盖娅日志（剧情转折）"
+    },
+    {
+      "id": "nest",
+      "name": "岛心·污染母巢",
+      "type": "boss",
+      "role": "Boss 区",
+      "scene": "res://scenes/levels/NestBoss.tscn",
+      "requires": ["storage_core"],
+      "auto_clear": false,
+      "beacon": true,
+      "checkpoint": false,
+      "monsters": [
+        { "enemy": "nest_boss", "count": 1 }
+      ],
+      "pickups": [],
+      "story": ["ending_zero"],
+      "acceptance": "Boss 特殊机制（三节点破盾）、通关结局与奖励"
+    }
+  ]
+}

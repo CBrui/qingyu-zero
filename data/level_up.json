@@ -1,0 +1,53 @@
+{
+  "_meta": {
+    "owner": "design",
+    "status": "draft-v0.1",
+    "source": "技术实现文档 2.2 / 2.5 / 第三章",
+    "note": "starting_stats 与 combat 为补充段（文档未给具体值，按验收用例反推），策划可调；若主程拆出 player.json 可整段迁走",
+    "expected_progress": "3 只怪①(45) + 3 只怪②(60) = 105 → 风电坡地结束前升到 2 级；Boss 200 经验 → 约 3 级通关"
+  },
+  "starting_stats": {
+    "level": 1,
+    "exp": 0,
+    "max_hp": 100,
+    "attack": 10,
+    "defense": 2,
+    "speed": 5.0,
+    "energy": 100
+  },
+  "curve": {
+    "formula": "exp_to_next = round(100 * 1.35 ^ (level - 1))",
+    "base": 100,
+    "growth": 1.35,
+    "mode": "round"
+  },
+  "per_level": {
+    "max_hp": 20,
+    "attack": 3,
+    "defense": 2,
+    "speed": 0.2
+  },
+  "heal_on_level_up": true,
+  "level_cap": 10,
+  "combat": {
+    "damage_formula": "max(1, attack * skill_multiplier - target_defense)",
+    "damage_formula_enemy": "max(1, enemy_attack - player_defense) * (1 - resistance)",
+    "crit_chance": 0.1,
+    "crit_multiplier": 1.5,
+    "hit_rate": 0.95,
+    "invincible_time": 0.4,
+    "dash": {
+      "energy_cost": 20,
+      "cooldown": 1.5,
+      "distance": 4.0
+    },
+    "skill": {
+      "id": "purify_pulse",
+      "name": "净化脉冲",
+      "multiplier": 1.6,
+      "energy_cost": 30,
+      "cooldown": 5.0
+    }
+  },
+  "rng_seed": 20260401
+}

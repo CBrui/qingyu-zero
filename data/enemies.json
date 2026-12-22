@@ -1,0 +1,102 @@
+{
+  "_meta": {
+    "owner": "design",
+    "status": "draft-v0.1",
+    "source": "技术实现文档 2.3 / 2.4 / 第三章",
+    "note": "初版数值由文档推导，供程序先跑通；策划在 M2 前完成平衡并去掉 draft 标记",
+    "fields": "id, name, hp, attack, defense, speed, exp_reward, drop_table, ai_type, behavior_params",
+    "drop_table_note": "item 填 equipment.json 的 id 或 chip_energy；chance 为 0–1；once=true 表示全场只掉一次",
+    "expected_checks": {
+      "T3_绝缘护甲对比": "玩家防御 2：怪① 电击 12-2=10；穿甲后防御 8：12-8=4，抗电击 ×0.8 = 3.2 → 3",
+      "T4_破盾对比": "玩家攻击 24 打 Boss 本体（防御 4）：破盾前 20×0.1=2，破盾后 20"
+    }
+  },
+  "enemies": [
+    {
+      "id": "drone",
+      "name": "漏电巡检无人机",
+      "hp": 40,
+      "attack": 12,
+      "defense": 0,
+      "speed": 4.5,
+      "exp_reward": 15,
+      "drop_table": [
+        { "item": "chip_energy", "chance": 1.0, "amount": 1 }
+      ],
+      "ai_type": "drone_patrol",
+      "behavior_params": {
+        "detect_range": 10.0,
+        "attack_range": 2.2,
+        "attack_cooldown": 1.2,
+        "hover_amplitude": 0.3,
+        "hover_frequency": 2.0
+      }
+    },
+    {
+      "id": "wisp",
+      "name": "污染浮游体",
+      "hp": 30,
+      "attack": 10,
+      "defense": 1,
+      "speed": 1.6,
+      "exp_reward": 20,
+      "drop_table": [
+        { "item": "chip_energy", "chance": 1.0, "amount": 1 },
+        { "item": "pulse_blade", "chance": 1.0, "amount": 1, "once": true }
+      ],
+      "ai_type": "wisp_ranged",
+      "behavior_params": {
+        "ideal_distance": 6.0,
+        "retreat_distance": 3.5,
+        "projectile_speed": 8.0,
+        "projectile_damage": 10,
+        "attack_interval": 2.5
+      }
+    },
+    {
+      "id": "capacitor_beast",
+      "name": "过载电容兽",
+      "hp": 110,
+      "attack": 16,
+      "defense": 6,
+      "speed": 2.0,
+      "exp_reward": 35,
+      "drop_table": [
+        { "item": "chip_energy", "chance": 1.0, "amount": 2 }
+      ],
+      "ai_type": "capacitor_beast_charge",
+      "behavior_params": {
+        "charge_range": 8.0,
+        "charge_speed": 7.0,
+        "windup_time": 1.0,
+        "slam_radius": 3.0,
+        "slam_damage": 16,
+        "cooldown": 3.0
+      }
+    },
+    {
+      "id": "nest_boss",
+      "name": "污染母巢",
+      "hp": 600,
+      "attack": 18,
+      "defense": 4,
+      "speed": 1.2,
+      "exp_reward": 200,
+      "drop_table": [],
+      "ai_type": "nest_boss",
+      "behavior_params": {
+        "shield_damage_reduction": 0.9,
+        "node_count": 3,
+        "node_hp": 60,
+        "node_defense": 0,
+        "re_shield_hp_ratios": [0.66, 0.33],
+        "wave_interval": 8.0,
+        "wave_radius": 6.0,
+        "wave_damage": 14,
+        "summon_interval": 15.0,
+        "summon_enemy": "drone",
+        "summon_count": 2
+      }
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📄 创意设计文档 / 技术实现文档
+    url: https://github.com/CBrui/qingyu-zero/tree/main/docs
+    about: 提 issue 前先对照两份文档，避免重复或跑偏
+  - name: 🧭 仓库首页（分工总表 / 配置文件速查）
+    url: https://github.com/CBrui/qingyu-zero
+    about: 先确认这件事归哪个角色、该改哪个文件

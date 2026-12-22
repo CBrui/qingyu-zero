@@ -1,0 +1,73 @@
+name: "📐 策划 · 数值 / 机制变更"
+description: 数值调整、玩法机制新增或修改、关卡编成变更
+title: "[策划] "
+labels: ["role:design"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        数值只改 `data/*.json`，改完本地跑 `python tools/validate_config.py`。
+        机制类改动先写进 `docs/design/玩法机制规格.md`（输入—判定—输出 + 边界情形），再提给程序排期。
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 变更类型
+      options:
+        - 数值调整（enemies / equipment / level_up）
+        - 关卡编成（regions）
+        - 机制新增
+        - 机制修改
+        - 平衡验证 / 通关时长
+    validations:
+      required: true
+
+  - type: dropdown
+    id: target
+    attributes:
+      label: 涉及配置文件
+      options:
+        - data/enemies.json
+        - data/equipment.json
+        - data/level_up.json
+        - data/regions.json
+        - docs/design/玩法机制规格.md
+        - 多个（在下方说明）
+    validations:
+      required: true
+
+  - type: textarea
+    id: change
+    attributes:
+      label: 改前 → 改后
+      placeholder: |
+        怪① 生命：40 → 50
+        理由：教学战斗 3 刀就死，玩家来不及看清伤害数字
+    validations:
+      required: true
+
+  - type: textarea
+    id: impact
+    attributes:
+      label: 影响分析
+      description: 对通关时长、难度曲线、哪条验收用例（T1–T7）有影响
+      placeholder: "总通关时长 +1 分钟；T1 仍可通过；T3 承伤对比不变"
+    validations:
+      required: true
+
+  - type: textarea
+    id: verify
+    attributes:
+      label: 怎么验证
+      placeholder: "实机跑一遍光伏阵列区，记录击败 3 只怪用时与剩余血量"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 提交前自查
+      options:
+        - label: 只改了 data/*.json，没有改字段名
+        - label: 已跑 python tools/validate_config.py 并通过
+        - label: 已通知程序 / 打杂（期望数值变化）

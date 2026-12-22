@@ -1,0 +1,44 @@
+# =====================================================================
+# 路径归属 —— GitHub 按「最后一条匹配」生效
+# ---------------------------------------------------------------------
+# 现状：成员 GitHub 用户名未定，所有路径先由仓库管理员 @CBrui 兜底评审。
+# 填好 team/roster.yaml 后，把下面每个角色块里的 @CBrui 换成该成员的用户名即可。
+# 归属定义以 team/roles.yaml 的 roles[].owns 为准，本文件只是它的镜像。
+# =====================================================================
+
+# 兜底：未列出的路径归仓库管理员
+*                                   @CBrui
+
+# ── 美术（art）──────────────────────────────────────────────
+/assets/models/                     @CBrui
+/assets/textures/                   @CBrui
+/assets/ui/                         @CBrui
+/assets/vfx/                        @CBrui
+
+# ── 策划 · 数值与玩法机制（design）──────────────────────────
+/data/                              @CBrui
+/docs/design/                       @CBrui
+
+# ── 主程（lead）─────────────────────────────────────────────
+/project.godot                      @CBrui
+/scripts/autoload/                  @CBrui
+/scripts/systems/                   @CBrui
+/scripts/combat/                    @CBrui
+/scenes/levels/                     @CBrui
+/.github/                           @CBrui
+/team/                              @CBrui
+/tools/                             @CBrui
+
+# ── 程序（dev）──────────────────────────────────────────────
+/scripts/player/                    @CBrui
+/scripts/enemies/                   @CBrui
+/scripts/ui/                        @CBrui
+/scenes/player/                     @CBrui
+/scenes/enemies/                    @CBrui
+/scenes/props/                      @CBrui
+/scenes/ui/                         @CBrui
+
+# ── 打杂 · 音效 + 测试（misc）───────────────────────────────
+/assets/audio/                      @CBrui
+/tests/                             @CBrui
+/docs/AI协作记录.md                 @CBrui

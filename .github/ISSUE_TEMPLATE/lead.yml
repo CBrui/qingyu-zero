@@ -1,0 +1,54 @@
+name: "🧭 主程 · 架构 / 接口 / 工程配置"
+description: 工程配置、GameState 接口、核心系统、评审与集成
+title: "[主程] "
+labels: ["role:lead"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 类型
+      options:
+        - 工程配置（project.godot / 输入映射 / Autoload）
+        - 接口变更（GameState 字段 / 信号 / 场景路径）
+        - 核心系统（DamageCalculator / EquipmentSystem / DropSystem / SaveSystem / LevelSystem）
+        - 关卡连接与传送（RegionGate / Beacon）
+        - 代码评审 / 合并
+        - 集成与发版
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: 范围与目标
+      placeholder: "做什么、为什么现在做、对应哪个里程碑"
+    validations:
+      required: true
+
+  - type: textarea
+    id: interface
+    attributes:
+      label: 接口影响（字段 / 信号 / 路径）
+      description: 若涉及公共接口，写清改前改后，以及谁需要跟着改；不涉及就写「无」
+      placeholder: |
+        新增 GameState 字段：cleared_regions（Array[String]）
+        新增信号：region_cleared(region_id)
+        受影响：程序（UI 监听）、策划（regions.json 的 id 命名）
+    validations:
+      required: true
+
+  - type: textarea
+    id: risk
+    attributes:
+      label: 风险与回滚
+      description: 会不会让 main 暂时跑不起来；出问题怎么退回
+      placeholder: "只新增字段不删旧字段，可单独 revert 本 PR"
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 提交前自查
+      options:
+        - label: Godot 4.8 打开工程无报错
+        - label: main 仍可运行（或本 PR 只改配置 / 文档）
+        - label: 受影响的角色已在 issue 里 @ 通知

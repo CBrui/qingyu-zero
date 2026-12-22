@@ -1,0 +1,44 @@
+{
+  "_meta": {
+    "owner": "design",
+    "status": "draft-v0.1",
+    "source": "技术实现文档 2.6 / 第三章",
+    "note": "最终属性 = 基础属性 + 装备 bonuses；resistances 为减伤比例（0.2 = 减 20%）；traits 为程序识别的特效标志",
+    "traits_note": "arc_aoe = 普攻附带小范围电弧；dash_cd_reduce = 冲刺冷却缩短"
+  },
+  "equipment": [
+    {
+      "id": "insulated_armor",
+      "name": "绝缘护甲",
+      "slot": "armor",
+      "source": "支线·维修通道拾取",
+      "bonuses": { "defense": 6 },
+      "resistances": { "electric": 0.2 },
+      "traits": [],
+      "params": {},
+      "description": "防御 +6，抗电击伤害 −20%"
+    },
+    {
+      "id": "pulse_blade",
+      "name": "脉冲电刃",
+      "slot": "weapon",
+      "source": "击败怪② 污染浮游体掉落",
+      "bonuses": { "attack": 8 },
+      "resistances": {},
+      "traits": ["arc_aoe"],
+      "params": { "arc_radius": 2.5, "arc_damage_ratio": 0.3 },
+      "description": "攻击 +8，普通攻击附带小范围电弧"
+    },
+    {
+      "id": "storage_boots",
+      "name": "储能推进靴",
+      "slot": "boots",
+      "source": "储能站核心获得",
+      "bonuses": { "speed": 1.0 },
+      "resistances": {},
+      "traits": ["dash_cd_reduce"],
+      "params": { "dash_cd_multiplier": 0.7 },
+      "description": "速度 +1.0，冲刺冷却 −30%"
+    }
+  ]
+}

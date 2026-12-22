@@ -1,0 +1,37 @@
+# =====================================================================
+# 成员名单 —— 填完后同步修改 .github/CODEOWNERS 中对应角色的 @ 句柄
+# 一人可兼多个角色：复制一行改 role 即可；成员未定时先留「待填」
+# =====================================================================
+schema: 1
+updated: 2026-12-22
+
+# 仓库管理员：成员未定前，所有目录默认由他评审（CODEOWNERS 兜底）
+maintainer:
+  name: 陈博睿
+  github: CBrui
+
+members:
+  - role: art
+    name: 待填
+    github: 待填
+    note: 美术
+
+  - role: design
+    name: 待填
+    github: 待填
+    note: 策划（数值与玩法机制）
+
+  - role: lead
+    name: 待填
+    github: 待填
+    note: 主程
+
+  - role: dev
+    name: 待填
+    github: 待填
+    note: 程序
+
+  - role: misc
+    name: 待填
+    github: 待填
+    note: 打杂（音效 + 测试）

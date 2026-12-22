@@ -1,0 +1,51 @@
+name: "💻 程序 · 功能实现"
+description: 玩家 / 敌人 / Boss / UI / 道具交互 的实现或修复
+title: "[程序] "
+labels: ["role:dev"]
+body:
+  - type: dropdown
+    id: module
+    attributes:
+      label: 模块
+      options:
+        - 玩家控制（Player）
+        - 敌人 AI（Drone / Wisp / CapacitorBeast）
+        - Boss 污染母巢（NestBoss）
+        - UI（HUD / 属性面板 / 结果面板 / 日志）
+        - 道具与交互（Equipment / Chip / Beacon / RegionGate）
+    validations:
+      required: true
+
+  - type: input
+    id: spec
+    attributes:
+      label: 关联机制规格
+      placeholder: "docs/design/玩法机制规格.md#三节点破盾"
+    validations:
+      required: true
+
+  - type: textarea
+    id: impl
+    attributes:
+      label: 实现要点
+      description: 节点结构、状态机、用到的 GameState 字段与信号
+      placeholder: "NestBoss.tscn：CharacterBody3D + 护盾 Area3D + EnergyNode_1/2/3；状态机 SHIELDED → NODE_BREAK → EXPOSED → PHASE_RESET → DEFEATED"
+    validations:
+      required: true
+
+  - type: textarea
+    id: selftest
+    attributes:
+      label: 自测记录
+      placeholder: "跑通哪条验收用例、观察到什么数值变化"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 提交前自查
+      options:
+        - label: 没有在代码里写死数值，全部读 data/*.json
+        - label: 没有私自改 GameState 结构（要改先提 issue 找主程）
+        - label: 已提测给打杂（PR 里写清测什么、怎么测、已知问题）

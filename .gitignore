@@ -1,0 +1,23 @@
+# Godot 4
+.godot/
+/android/
+*.translation
+export_presets.cfg
+
+# 构建产物
+build/
+*.exe
+*.pck
+
+# 录屏等大文件（放网盘，仓库只放链接与脚本）
+*.mp4
+*.mov
+*.mkv
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.tmp
