@@ -11,6 +11,15 @@ const REGION_SCENES := {
 	"nest": "res://scenes/levels/NestBoss.tscn",
 }
 
+# 区域 → 音效场景（addons/qingyu_audio/data/scene_audio.json 的 scenes id）
+const REGION_AUDIO_SCENE := {
+	"dock": "explore",
+	"solar_array": "combat",
+	"wind_slope": "combat",
+	"storage_core": "combat",
+	"nest": "boss",
+}
+
 var world_root: Node3D
 var current_level: Node = null
 var hud: Node
@@ -46,6 +55,7 @@ func _ready() -> void:
 
 	GameState.player_died.connect(_on_player_died)
 	GameState.level_up.connect(_on_level_up)
+	GameState.region_cleared.connect(_on_region_cleared)
 
 	GameState.reset_new_game()
 	await go_to_region("dock", "start")
@@ -71,6 +81,7 @@ func go_to_region(region_id: String, hint: String = "start") -> void:
 	GameState.current_region = region_id
 	GameState.spawn_hint = hint
 	GameState.prompt_text = ""
+	AudioManager.enter_scene(String(REGION_AUDIO_SCENE.get(region_id, "explore")))
 	var packed: PackedScene = load(REGION_SCENES[region_id])
 	if packed == null:
 		push_error("区域场景加载失败：" + region_id)
@@ -157,11 +168,19 @@ func _on_level_up(new_level: int) -> void:
 	GameState.toast("升级！等级 %d —— 生命 / 攻击 / 防御 / 速度提升" % new_level)
 
 
+func _on_region_cleared(region_id: String) -> void:
+	# 主路线区域清完（三条件齐备）后切回探索氛围；Boss 区保持压迫感，支线不计
+	var rtype: String = String(GameState.regions_db.get(region_id, {}).get("type", ""))
+	if rtype == "main" and region_id != "nest" and not GameState.victory:
+		AudioManager.enter_scene("explore")
+
+
 func show_ending() -> void:
 	if GameState.victory:
 		return
 	GameState.victory = true
 	GameState.ui_blocked = true
+	AudioManager.play_bgm("contaminated", 1.5)
 	show_dialog("归零", [
 		"污染母巢在青光中崩解，缠绕的电缆一根根垂落。",
 		"你没有关停「盖娅」，而是为它重写了调度目标：从「功率最大化」改为效率—安全—生态的多目标平衡，并接入安全阈值与冗余校验。",

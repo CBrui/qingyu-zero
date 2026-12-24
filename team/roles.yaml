@@ -234,6 +234,7 @@ roles:
     focus: 让问题在答辩前暴露，让声音和证据都齐全
     owns:
       - assets/audio/
+      - addons/qingyu_audio/
       - tests/
       - docs/AI协作记录.md
     deliverables:
@@ -327,3 +328,7 @@ configs:
     owner: misc
     purpose: 课程要求的 AI 使用记录（工具、提示词、验证方式）
     when: 每次用 AI 产出内容后
+  - path: addons/qingyu_audio/
+    owner: misc
+    purpose: 场景感知音效包（AudioManager Autoload + 5 SFX + 5 BGM，Kenney CC0）
+    when: 新增 / 替换音效或调整 scene_audio.json 时

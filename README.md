@@ -20,8 +20,9 @@
 - 数据驱动：怪物、装备、升级、区域全部读 `data/*.json`，改数值不用动代码。
 - 武器系统：4 把武器（标准电能工具 / 脉冲电刃 / 过载电矛 / 净化重锤），`1`–`4` 选槽位、`Q` 快速切换；HUD 右侧「当前装备」面板实时显示武器 / 盔甲 / 靴子属性，底部武器栏高亮当前槽位。
 - 所有敌人（3 种普通怪 + Boss + 3 个泄能节点）头顶均有跟随相机朝向的血条，受伤即时缩短，死亡自动隐藏。
+- **音效与 BGM**：`addons/qingyu_audio` 场景感知音频包（`AudioManager` Autoload，Kenney CC0）：4 个音效包 5 个 SFX + 5 首 BGM；按区域切 explore / combat / boss，主区域净化后切回 explore，结局切 contaminated；脚步循环、净化脉冲、护盾命中/破碎、芯片拾取、区域门开启、按钮点击均已接线。
 - **进入下一关的三项条件**：重启能源节点（`PowerNode`，按 E）＋ 击败所有怪物 ＋ 拾取所有装备，三项齐备才算净化本区、区域门才开启；左侧「区域目标」面板实时打勾并显示进度（`×/√ 重启能源节点`、`击败所有怪物 1/3`、`拾取所有装备 0/1`）。
-- 自动化测试 141 项全过：伤害公式、升级曲线、装备与武器加成、武器切换、HUD 实时属性、区域解锁、掉落、关卡生成、人物碰撞、通行三条件与区域目标面板、重进已净化区不刷怪、Hitbox 命中、区域净化与门解锁、芯片拾取、死亡重试、信标传送、Boss 三节点破盾、敌人头顶血条（含泄能节点）、结局。
+- 自动化测试 155 项全过：伤害公式、升级曲线、装备与武器加成、武器切换、HUD 实时属性、区域解锁、掉落、关卡生成、人物碰撞、通行三条件与区域目标面板、重进已净化区不刷怪、Hitbox 命中、区域净化与门解锁、芯片拾取、死亡重试、信标传送、Boss 三节点破盾、敌人头顶血条（含泄能节点）、结局。
 
 **运行**
 
@@ -29,7 +30,7 @@
 # 用编辑器打开（或 Godot 4.8 导入工程后按 F5）
 godot --path .
 
-# 无头自动化测试（141 项）
+# 无头自动化测试（155 项）
 godot --headless --path . res://tests/TestRunner.tscn
 ```
 
@@ -49,6 +50,7 @@ godot --headless --path . res://tests/TestRunner.tscn
 | 2.7 关卡连接 | `RegionGate.gd` / `Beacon.gd` / `PowerNode.gd` | 进入下一关需三项齐备（重启能源节点 + 击败所有怪物 + 拾取所有装备），达标后区域门自动开启；信标菜单传送已净化区域 |
 | 2.8 存档重试 | `scripts/systems/SaveSystem.gd` | 存档点写 `user://save.json`；死亡保留等级装备、仅重置当前区怪 |
 | 2.9 UI / 剧情 | `HUD.gd` / `Dialog.gd` / `ResultPanel.gd` | HUD、属性面板高亮、当前装备面板（武器 / 盔甲 / 靴子属性实时刷新）、武器栏、伤害飘字、盖娅日志、结局与通关统计 |
+| 音效 / BGM | `addons/qingyu_audio/scripts/AudioManager.gd`（Autoload `AudioManager`） | 场景感知音效包：区域 → explore / combat / boss 自动切 BGM 与音效包；`play_sfx_global` 触发脚步 / 技能 / 护盾 / 拾取 / 门 / UI（Kenney CC0） |
 | 五、测试 | `tests/TestRunner.gd` | T1–T7 对应项已覆盖，记录见 `tests/测试记录.md` |
 
 > 初版偏差：`Main.tscn` 作为常驻容器切换区域子场景（场景仍是独立 `.tscn`，`GameState` 仍为唯一真相源），替代技术文档 2.7 的 `change_scene_to_file`；输入映射已写入 `project.godot`，可用 `tools/setup_input_map.gd` 重新生成。
@@ -104,6 +106,7 @@ qingyu-zero/
 │   ├── levels/                      # Dock / SolarArray / WindSlope / StorageCore / NestBoss
 │   ├── props/                       # Chip / Equipment / Beacon / RegionGate / PowerNode
 │   └── ui/                          # HUD / Dialog / ResultPanel / BeaconMenu
+├── addons/qingyu_audio/             # 音效包插件：AudioManager + 5 SFX + 5 BGM（Kenney CC0）
 ├── scripts/
 │   ├── autoload/GameState.gd        # 全局状态单例（唯一真相源）
 │   ├── player/PlayerController.gd
@@ -117,7 +120,7 @@ qingyu-zero/
 │   └── 资源清单.md                   # 资产来源、作者、许可证登记
 ├── tests/
 │   ├── 测试记录.md                   # T1–T7 + 边界用例执行记录
-│   ├── TestRunner.tscn / .gd        # 无头自动化测试（141 项）
+│   ├── TestRunner.tscn / .gd        # 无头自动化测试（155 项）
 │   └── Capture.tscn / .gd           # 开发用截图脚本
 └── tools/
     ├── validate_config.py           # 校验 data/*.json 与分工配置
@@ -159,7 +162,7 @@ cd qingyu-zero
 
 python tools/validate_config.py                 # 校验数值表与分工配置（只用标准库）
 godot --path .                                  # 运行初版原型（Godot 4.8）
-godot --headless --path . res://tests/TestRunner.tscn   # 无头自动化测试（141 项）
+godot --headless --path . res://tests/TestRunner.tscn   # 无头自动化测试（155 项）
 ```
 
 1. 读一遍 `docs/` 里的两份文档，再打开 [`team/roles.yaml`](team/roles.yaml) 找到自己的角色。

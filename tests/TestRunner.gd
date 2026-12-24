@@ -20,6 +20,7 @@ func _ready() -> void:
 	_test_weapons()
 	_test_regions()
 	_test_drops()
+	_test_audio()
 	await _test_integration()
 	await _test_hp_bar()
 	print("-".repeat(60))
@@ -221,6 +222,27 @@ func _test_drops() -> void:
 # 集成测试（真实加载 Main 场景）
 # =====================================================================
 
+func _test_audio() -> void:
+	print("\n== 音效包（addons/qingyu_audio · AudioManager） ==")
+	_check(AudioManager.sfx_table.size() == 5, "配置载入 5 个音效", str(AudioManager.sfx_table.size()))
+	_check(AudioManager.bgm_table.size() == 5, "配置载入 5 首 BGM", str(AudioManager.bgm_table.size()))
+	_check(AudioManager.scenes_table.size() == 5, "配置载入 5 个音效场景", str(AudioManager.scenes_table.size()))
+	var all_ok := true
+	for key in AudioManager.sfx_table:
+		var sp: String = AudioManager.sfx_dir + String(AudioManager.sfx_table[key].get("file", ""))
+		if not ResourceLoader.exists(sp):
+			all_ok = false
+	for key in AudioManager.bgm_table:
+		var bp: String = AudioManager.bgm_dir + String(AudioManager.bgm_table[key].get("file", ""))
+		if not ResourceLoader.exists(bp):
+			all_ok = false
+	_check(all_ok, "10 个 WAV 资源全部可加载")
+	_check(AudioManager.match_scene("NestBossArena") == "boss", "场景名自动匹配：NestBossArena → boss", AudioManager.match_scene("NestBossArena"))
+	_check(AudioManager.match_scene("Dock") == "explore", "场景名自动匹配：Dock → explore", AudioManager.match_scene("Dock"))
+	var p: AudioStreamPlayer = AudioManager.play_sfx_global("ui_click")
+	_check(p != null, "play_sfx_global 可播放音效")
+
+
 func _test_integration() -> void:
 	print("\n== 集成：码头 / 受击 / 装备验证（T3） ==")
 	GameState.reset_new_game()
@@ -234,6 +256,7 @@ func _test_integration() -> void:
 
 	_check(_main.current_level != null, "Main 加载了码头关卡")
 	_check(not GameState.is_region_cleared("dock"), "码头初始未净化（需完成三项通行条件）")
+	_check(AudioManager.current_scene_id == "explore", "码头进入探索音效场景（explore）", AudioManager.current_scene_id)
 	var player: Node = _main.current_level.player
 	_check(player != null, "玩家已生成")
 	_check(_main.hud.armor_title.text.contains("无"), "未穿盔甲时装备面板显示「无」", _main.hud.armor_title.text)
@@ -247,12 +270,14 @@ func _test_integration() -> void:
 	_check(Input.is_action_pressed("move_forward"), "W 键映射到 move_forward")
 	var z0: float = player.global_position.z
 	await _frames(24)
+	_check(AudioManager._footstep_player != null, "移动时脚步循环已启动")
 	var ev_up := InputEventKey.new()
 	ev_up.physical_keycode = KEY_W
 	ev_up.pressed = false
 	Input.parse_input_event(ev_up)
-	await _frames(3)
+	await _frames(4)
 	_check(player.global_position.z < z0 - 0.5, "按 W 朝相机前方移动", "z %.2f -> %.2f" % [z0, player.global_position.z])
+	_check(AudioManager._footstep_player == null, "停下后脚步循环停止")
 
 	# T3：无甲 10 → 穿甲 3
 	var hp0: float = GameState.hp
@@ -351,6 +376,7 @@ func _test_integration() -> void:
 	await _frames(6)
 	var level: Node = _main.current_level
 	player = level.player
+	_check(AudioManager.current_scene_id == "combat", "光伏阵列进入战斗音效场景（combat）", AudioManager.current_scene_id)
 	var enemies: Array = get_tree().get_nodes_in_group("enemies")
 	_check(enemies.size() == 3, "光伏阵列生成 3 只漏电巡检无人机", str(enemies.size()))
 
@@ -397,6 +423,7 @@ func _test_integration() -> void:
 		armor_pickup.interact(player)
 	await _frames(6)
 	_check(GameState.is_region_cleared("solar_array"), "三项齐备 → 光伏阵列区净化")
+	_check(AudioManager.current_scene_id == "explore", "区域净化后切回探索氛围（explore）", AudioManager.current_scene_id)
 	_check(_main.hud.obj_pickups.text.begins_with("√") and _main.hud.obj_ready.visible, "目标面板：装备 √ 且提示前往区域门", _main.hud.obj_pickups.text)
 	await _frames(4)
 	_check(wind_gate != null and bool(wind_gate.get("opened")), "三项齐备后区域门自动开启")
@@ -450,6 +477,7 @@ func _test_integration() -> void:
 	print("\n== 集成：岛心 Boss / 三节点破盾（T4） ==")
 	await _main.go_to_region("nest", "start")
 	await _frames(6)
+	_check(AudioManager.current_scene_id == "boss", "岛心进入 Boss 音效场景（boss）", AudioManager.current_scene_id)
 	var boss: Node = null
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if String(e.get("enemy_id")) == "nest_boss":
@@ -485,6 +513,7 @@ func _test_integration() -> void:
 		waited += 1
 	await _frames(2)
 	_check(GameState.victory and _main.dialog.visible, "Boss 击败后进入「归零」结局对话", "victory=%s dialog=%s waited=%d" % [str(GameState.victory), str(_main.dialog.visible), waited])
+	_check(AudioManager._current_bgm_key_playing == "contaminated", "结局切换到沉郁 BGM（contaminated）", AudioManager._current_bgm_key_playing)
 	if _main.dialog.visible:
 		_main.dialog.close()
 	await _frames(3)

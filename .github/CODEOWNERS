@@ -40,5 +40,6 @@
 
 # ── 打杂 · 音效 + 测试（misc）───────────────────────────────
 /assets/audio/                      @CBrui
+/addons/qingyu_audio/               @CBrui
 /tests/                             @CBrui
 /docs/AI协作记录.md                 @CBrui

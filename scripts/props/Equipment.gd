@@ -78,6 +78,7 @@ func interact(_player: Node) -> void:
 	if _taken:
 		return
 	_taken = true
+	AudioManager.play_sfx_global("ui_click")
 	if GameState.equip(item_id):
 		var item_def: Dictionary = GameState.equipment_db.get(item_id, {})
 		var is_weapon: bool = String(item_def.get("slot", "")) == "weapon"

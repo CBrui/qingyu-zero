@@ -50,6 +50,7 @@ func _collect() -> void:
 	if _collected:
 		return
 	_collected = true
+	AudioManager.play_sfx_global("pickup_chip")
 	GameState.add_exp(value)
 	FloatingText.spawn(get_parent(), global_position + Vector3(0, 0.9, 0), "+%d 经验" % value, Color(1.0, 0.85, 0.35), 34)
 	queue_free()

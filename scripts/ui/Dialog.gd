@@ -105,6 +105,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _next() -> void:
+	AudioManager.play_sfx_global("ui_click")
 	_index += 1
 	if _index >= _pages.size():
 		close()

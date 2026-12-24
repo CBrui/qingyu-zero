@@ -79,6 +79,8 @@ func _physics_process(delta: float) -> void:
 	var unlocked: bool = GameState.is_region_unlocked(target_region)
 	if unlocked != opened:
 		opened = unlocked
+		if opened:
+			AudioManager.play_sfx_global("pickup_chip")
 		_refresh_visual()
 		_shape.set_deferred("disabled", opened)
 		_mesh.visible = not opened

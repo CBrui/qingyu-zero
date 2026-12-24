@@ -1,0 +1,114 @@
+{
+  "project": "青屿·归零",
+  "engine": "Godot 4.8",
+  "format": "WAV / 22050Hz / 16bit / mono / PCM",
+  "license": "Kenney CC0（免费商用、免署名）",
+  "source_note": "本表由用户最终挑选的 10 个编号生成，Godot 通过 FileAccess + JSON.parse_string 直接读取",
+  "selected_codes": ["B26", "D01", "D07", "E13", "E17", "F01", "F02", "F03", "F05", "F07"],
+  "default_scene": "explore",
+
+  "packs": {
+    "movement": {
+      "name": "移动 / 脚步包",
+      "desc": "快走小跑连续循环，替代单步采样",
+      "sfx": ["footstep_run"]
+    },
+    "boss": {
+      "name": "Boss / 护盾包",
+      "desc": "力场护盾命中与破碎",
+      "sfx": ["boss_shield_hit"]
+    },
+    "skill": {
+      "name": "技能 / 爆炸包",
+      "desc": "净化脉冲、技能冲击",
+      "sfx": ["skill_purge"]
+    },
+    "ui": {
+      "name": "界面 / 交互包",
+      "desc": "按钮 HUD 点击、芯片拾取与区域门",
+      "sfx": ["ui_click", "pickup_chip"]
+    }
+  },
+
+  "sfx": {
+    "footstep_run": {
+      "code": "B26", "file": "footstep_run.wav", "pack": "movement",
+      "label": "快走/小跑循环", "usage": "玩家快速移动、小跑（10 步连续循环）",
+      "loop": true, "bus": "SFX"
+    },
+    "boss_shield_hit": {
+      "code": "D01", "file": "boss_shield_hit.wav", "pack": "boss",
+      "label": "力场护盾 1", "usage": "Boss 护盾命中 / 破碎 / 免疫提示",
+      "loop": false, "bus": "SFX"
+    },
+    "skill_purge": {
+      "code": "D07", "file": "skill_purge.wav", "pack": "skill",
+      "label": "爆炸冲击 7", "usage": "净化脉冲技能释放、爆炸冲击",
+      "loop": false, "bus": "SFX"
+    },
+    "ui_click": {
+      "code": "E13", "file": "ui_click.wav", "pack": "ui",
+      "label": "界面交互 13", "usage": "按钮 / HUD 点击、确认",
+      "loop": false, "bus": "SFX"
+    },
+    "pickup_chip": {
+      "code": "E17", "file": "pickup_chip.wav", "pack": "ui",
+      "label": "拾取/开门 17", "usage": "拾取能量芯片 add_exp()、区域门 RegionGate 开启",
+      "loop": false, "bus": "SFX"
+    }
+  },
+
+  "bgm": {
+    "explore":       {"code": "F01", "file": "bgm_explore.wav",       "label": "探索氛围 · Flowing Rocks",      "usage": "探索 / 非战斗区域循环"},
+    "boss":          {"code": "F02", "file": "bgm_boss.wav",          "label": "紧张压迫 · Infinite Descent",   "usage": "Boss 战循环"},
+    "combat":        {"code": "F03", "file": "bgm_combat.wav",        "label": "节奏战斗 · Alpha Dance",        "usage": "遇敌战斗循环"},
+    "chase":         {"code": "F05", "file": "bgm_chase.wav",         "label": "驱动推进 · Time Driving",       "usage": "战斗 / 追逐 / 推进阶段"},
+    "contaminated":  {"code": "F07", "file": "bgm_contaminated.wav",  "label": "沉郁下行 · Sad Descent",        "usage": "污染区沉郁氛围"}
+  },
+
+  "scenes": {
+    "explore": {
+      "name": "探索 / 非战斗区域",
+      "match": ["探索", "非战斗", "码头", "太阳能阵列", "风坡", "储能核心", "主场景", "Main", "World", "Explore"],
+      "bgm": "explore",
+      "packs": ["movement", "ui"],
+      "hint": "移动与拾取交互，无战斗音"
+    },
+    "combat": {
+      "name": "遇敌战斗",
+      "match": ["战斗", "遇敌", "波次", "Combat", "Battle", "Wave", "刷怪"],
+      "bgm": "combat",
+      "packs": ["movement", "skill", "ui"],
+      "hint": "战斗循环 + 净化脉冲 + 移动"
+    },
+    "boss": {
+      "name": "Boss 战 / 污染母巢",
+      "match": ["Boss", "母巢", "护盾", "节点", "BossArea", "BossFight", "决战"],
+      "bgm": "boss",
+      "packs": ["movement", "boss", "skill", "ui"],
+      "hint": "压迫感 BGM + 护盾命中/破碎 + 净化脉冲"
+    },
+    "chase": {
+      "name": "追逐 / 驱动推进",
+      "match": ["追逐", "推进", "逃亡", "Chase", "Driving", "竞速", "冲刺"],
+      "bgm": "chase",
+      "packs": ["movement", "skill", "ui"],
+      "hint": "驱动节奏 BGM + 快跑循环"
+    },
+    "contaminated": {
+      "name": "污染区氛围",
+      "match": ["污染", "废墟", "沉郁", "Contaminated", "Tainted", "末段", "结局前"],
+      "bgm": "contaminated",
+      "packs": ["movement", "ui"],
+      "hint": "沉郁氛围，弱化战斗音"
+    }
+  },
+
+  "trigger_map": {
+    "footstep_run": "PlayerController 移动状态（is_running）切换 start_footstep_loop() / stop_footstep_loop()",
+    "boss_shield_hit": "Boss 护盾开启时攻击主体、3 节点击破瞬间",
+    "skill_purge": "净化脉冲技能释放 / 爆炸冲击",
+    "ui_click": "所有 UI 按钮、HUD 交互、确认",
+    "pickup_chip": "拾取能量芯片 add_exp()、区域门 RegionGate 开启"
+  }
+}

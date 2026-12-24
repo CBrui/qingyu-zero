@@ -60,7 +60,7 @@ func _ready() -> void:
 	var close_btn := Button.new()
 	close_btn.text = "关闭"
 	close_btn.custom_minimum_size = Vector2(0, 46)
-	close_btn.pressed.connect(close)
+	close_btn.pressed.connect(_on_close_pressed)
 	v.add_child(close_btn)
 
 
@@ -89,7 +89,13 @@ func open() -> void:
 
 
 func _on_pick(region_id: String) -> void:
+	AudioManager.play_sfx_global("ui_click")
 	region_chosen.emit(region_id)
+
+
+func _on_close_pressed() -> void:
+	AudioManager.play_sfx_global("ui_click")
+	close()
 
 
 func close() -> void:

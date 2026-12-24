@@ -80,6 +80,7 @@ func get_prompt() -> String:
 
 
 func interact(_player: Node) -> void:
+	AudioManager.play_sfx_global("ui_click")
 	if is_checkpoint:
 		GameState.save_checkpoint(region_id)
 		GameState.heal_full()

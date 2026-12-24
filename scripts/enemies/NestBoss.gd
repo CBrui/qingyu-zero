@@ -207,6 +207,7 @@ func _summon() -> void:
 func modify_incoming_damage(amount: int) -> int:
 	if state == STATE_SHIELDED:
 		FloatingText.spawn(get_parent(), global_position + Vector3(0, 5.6, 0), "护盾免疫", Color(1.0, 0.55, 0.45), 38)
+		AudioManager.play_sfx_global("boss_shield_hit")
 		return max(1, int(round(float(amount) * (1.0 - shield_reduction))))
 	return amount
 
@@ -222,6 +223,7 @@ func take_damage(amount: int, is_crit: bool = false, source: Node = null) -> voi
 
 
 func _on_node_destroyed(_node: Node) -> void:
+	AudioManager.play_sfx_global("boss_shield_hit")
 	var all_dead: bool = true
 	for n in nodes:
 		if is_instance_valid(n) and not n.dead:
@@ -241,6 +243,7 @@ func _break_shield() -> void:
 	wave_ring.visible = false
 	GameState.toast("护盾破碎！核心暴露，全力输出")
 	FloatingText.spawn(get_parent(), global_position + Vector3(0, 5.8, 0), "护盾破碎！", Color(0.45, 0.95, 1.0), 54)
+	AudioManager.play_sfx_global("boss_shield_hit", 0.0, 0.8)
 	shield_broken.emit()
 
 
@@ -256,6 +259,7 @@ func _re_shield() -> void:
 	wave_ring.visible = false
 	GameState.toast("污染母巢重新展开护盾！击破 3 个泄能节点")
 	FloatingText.spawn(get_parent(), global_position + Vector3(0, 5.8, 0), "重新展开护盾", Color(1.0, 0.5, 0.45), 44)
+	AudioManager.play_sfx_global("boss_shield_hit", 0.0, 1.15)
 
 
 func die() -> void:

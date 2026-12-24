@@ -84,6 +84,11 @@ func _on_hp_changed(hp: float, _max_hp: float) -> void:
 		_dead = true
 
 
+func _exit_tree() -> void:
+	# 切区域 / 死亡重试时玩家被销毁，脚步循环也要停
+	AudioManager.stop_footstep_loop()
+
+
 # =====================================================================
 # 外观（灰盒原型：青白主色 + 橙黄能量核心 + 肩部净化模块）
 # =====================================================================
@@ -219,6 +224,7 @@ func _style_weapon(arm_size: Vector3, tip_size: Vector3, arm_color: Color, arm_e
 
 func _physics_process(delta: float) -> void:
 	if _dead:
+		AudioManager.stop_footstep_loop()
 		return
 
 	attack_cd = max(0.0, attack_cd - delta)
@@ -239,6 +245,7 @@ func _physics_process(delta: float) -> void:
 	_update_prompt()
 
 	if GameState.ui_blocked or GameState.game_over or GameState.victory:
+		AudioManager.stop_footstep_loop()
 		velocity.x = 0.0
 		velocity.z = 0.0
 		_apply_gravity(delta)
@@ -282,6 +289,12 @@ func _physics_process(delta: float) -> void:
 		velocity.z = dir.z * GameState.stat_speed
 	_apply_gravity(delta)
 	move_and_slide()
+
+	# 脚步循环：移动 / 冲刺时循环，停下即停（Kenney CC0 音效包 movement 包）
+	if dir.length() > 0.1 or dash_timer > 0.0:
+		AudioManager.start_footstep_loop()
+	else:
+		AudioManager.stop_footstep_loop()
 
 	if dir.length() > 0.1:
 		visual.rotation.y = lerp_angle(visual.rotation.y, atan2(-dir.x, -dir.z), 14.0 * delta)
@@ -386,6 +399,7 @@ func _try_skill() -> void:
 	var cd: float = float(skill.get("cooldown", 5.0))
 	skill_cd.start(cd)
 	_spawn_pulse_ring()
+	AudioManager.play_sfx_global("skill_purge")
 	for node in get_tree().get_nodes_in_group("damageable"):
 		if not is_instance_valid(node) or node.get("dead") == true:
 			continue

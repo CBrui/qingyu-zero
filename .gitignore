@@ -21,3 +21,7 @@ desktop.ini
 .vscode/
 .idea/
 *.tmp
+
+# 音效包安装脚本的临时备份
+project.godot.bak_*
+addons/*.bak_*
