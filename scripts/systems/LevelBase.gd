@@ -119,6 +119,17 @@ func _build_environment() -> void:
 const ISLAND_TERRAIN_DIR := "res://assets/models/island/regions/"
 const ISLAND_TERRAIN_META := "res://assets/models/island/regions/regions_meta.json"
 
+# 各区地形高度微调（米）：把陆地表面略抬到视觉地面（顶面 y=-0.35）之上，
+# 否则陆地偏低的区块（如光伏阵列区地面在 y≈-1.1）会被地面盖住。
+# 数值按各区玩法点位实测的地形表面高度得出。
+const TERRAIN_Y_TWEAK := {
+	"dock": 0.15,
+	"solar_array": 0.4,
+	"wind_slope": 0.25,
+	"storage_core": 0.0,
+	"nest": 0.0,
+}
+
 static var _terrain_meta_cache: Dictionary = {}
 
 
@@ -150,7 +161,7 @@ func _build_island_terrain() -> void:
 	terrain.scale = Vector3(s, s, s)
 	terrain.position = Vector3(
 		-float(info.get("center_x", 0.0)) * s,
-		-float(info.get("y_median", 0.0)) * s,
+		-float(info.get("y_median", 0.0)) * s + float(TERRAIN_Y_TWEAK.get(region_id, 0.0)),
 		-float(info.get("center_z", 0.0)) * s
 	)
 	add_child(terrain)
