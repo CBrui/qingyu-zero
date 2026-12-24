@@ -551,6 +551,8 @@ func _test_integration() -> void:
 	_check(_approx(drone_probe._visual.scale.x, 1.5), "敌人外观整体缩放 ×1.5", str(drone_probe._visual.scale.x))
 	drone_probe.queue_free()
 	await _frames(2)
+	_check(player.visual.get_node_or_null("MechaModel") != null, "玩家外观使用 humanoid_mecha.glb 模型")
+	_check(player.visual.get_node_or_null("MechaModel") != null and _approx(player.visual.get_node("MechaModel").scale.x, 0.72, 0.01), "机甲模型局部缩放 0.72（世界身高 2.7m）", str(player.visual.get_node("MechaModel").scale.x) if player.visual.get_node_or_null("MechaModel") != null else "none")
 	_check(_approx(player.skill_radius, 6.5), "净化脉冲范围 ×1.5（6.5m）", str(player.skill_radius))
 	_check(_main.current_level.power_node != null and _approx(_main.current_level.power_node.radius, 4.0), "能源节点交互半径 ×1.5（4.0m）", str(_main.current_level.power_node.radius))
 

@@ -108,11 +108,59 @@ func _mat(color: Color, emission: float = 0.0) -> StandardMaterial3D:
 	return m
 
 
+## 玩家模型（humanoid_mecha.glb，原始 2.5m 高）；缺失时退回灰盒几何体
+const PLAYER_MODEL_PATH := "res://assets/models/player/humanoid_mecha.glb"
+const PLAYER_MODEL_HEIGHT := 2.5
+const PLAYER_HEIGHT := 2.7
+
+
 func _build_visual() -> void:
 	visual = Node3D.new()
 	visual.name = "Visual"
 	add_child(visual)
 
+	var model_scene: PackedScene = load(PLAYER_MODEL_PATH) as PackedScene
+	if model_scene != null:
+		var model: Node3D = model_scene.instantiate() as Node3D
+		model.name = "MechaModel"
+		# visual 已按 BODY_SCALE 放大，这里换算成局部缩放，让模型世界身高 = PLAYER_HEIGHT
+		model.scale = Vector3.ONE * (PLAYER_HEIGHT / PLAYER_MODEL_HEIGHT / BODY_SCALE)
+		# 模型正面朝 +Z，游戏里前方是 -Z → 转 180°
+		model.rotation.y = PI
+		visual.add_child(model)
+	else:
+		_build_fallback_body()
+
+	# 右臂电能工具（挥击时转动；外观随当前武器切换，见 _update_weapon_visual）
+	weapon_pivot = Node3D.new()
+	# 武器挂点：真机模型右手位置（世界 ≈ 0.84, 1.29, -0.24）
+	weapon_pivot.position = Vector3(0.56, 0.86, -0.16)
+	visual.add_child(weapon_pivot)
+
+	arm_node = MeshInstance3D.new()
+	arm_mesh = BoxMesh.new()
+	arm_mesh.size = Vector3(0.12, 0.12, 0.85)
+	arm_mat = _mat(Color(0.55, 0.9, 1.0), 1.0)
+	arm_mesh.material = arm_mat
+	arm_node.mesh = arm_mesh
+	arm_node.position = Vector3(0, 0, -0.42)
+	weapon_pivot.add_child(arm_node)
+
+	tip_node = MeshInstance3D.new()
+	tip_mesh = BoxMesh.new()
+	tip_mesh.size = Vector3(0.22, 0.22, 0.22)
+	tip_mat = _mat(Color(1.0, 0.8, 0.3), 2.0)
+	tip_mesh.material = tip_mat
+	tip_node.mesh = tip_mesh
+	tip_node.position = Vector3(0, 0, -0.88)
+	weapon_pivot.add_child(tip_node)
+
+	# 整个外观（含挂在 visual 下的 Hitbox）统一放大
+	visual.scale = Vector3.ONE * BODY_SCALE
+
+
+## 灰盒替身（模型缺失时的兜底）：胶囊身体 + 面罩 + 能量核心 + 肩部净化模块
+func _build_fallback_body() -> void:
 	var body := MeshInstance3D.new()
 	var body_mesh := CapsuleMesh.new()
 	body_mesh.radius = 0.42
@@ -150,32 +198,6 @@ func _build_visual() -> void:
 	shoulder.mesh = shoulder_mesh
 	shoulder.position = Vector3(-0.52, 1.42, 0)
 	visual.add_child(shoulder)
-
-	# 右臂电能工具（挥击时转动；外观随当前武器切换，见 _update_weapon_visual）
-	weapon_pivot = Node3D.new()
-	weapon_pivot.position = Vector3(0.52, 1.15, 0)
-	visual.add_child(weapon_pivot)
-
-	arm_node = MeshInstance3D.new()
-	arm_mesh = BoxMesh.new()
-	arm_mesh.size = Vector3(0.12, 0.12, 0.85)
-	arm_mat = _mat(Color(0.55, 0.9, 1.0), 1.0)
-	arm_mesh.material = arm_mat
-	arm_node.mesh = arm_mesh
-	arm_node.position = Vector3(0, 0, -0.42)
-	weapon_pivot.add_child(arm_node)
-
-	tip_node = MeshInstance3D.new()
-	tip_mesh = BoxMesh.new()
-	tip_mesh.size = Vector3(0.22, 0.22, 0.22)
-	tip_mat = _mat(Color(1.0, 0.8, 0.3), 2.0)
-	tip_mesh.material = tip_mat
-	tip_node.mesh = tip_mesh
-	tip_node.position = Vector3(0, 0, -0.88)
-	weapon_pivot.add_child(tip_node)
-
-	# 整个外观（含挂在 visual 下的 Hitbox）统一放大
-	visual.scale = Vector3.ONE * BODY_SCALE
 
 
 # =====================================================================
