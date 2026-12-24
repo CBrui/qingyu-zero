@@ -1,0 +1,288 @@
+extends Node
+## 初版自动化测试（无头运行）：
+##   godot --headless --path . res://tests/TestRunner.tscn
+## 覆盖：伤害公式（T3/T4 期望值）、升级曲线、装备加成、区域解锁、掉落、关卡生成、
+##       Hitbox 命中、区域净化与门解锁、芯片拾取、死亡重试（T5）、信标传送（T6）、Boss 破盾（T4）
+
+var passed: int = 0
+var failed: int = 0
+var _main: Node = null
+
+
+func _ready() -> void:
+	await get_tree().process_frame
+	print("=" .repeat(60))
+	print("《青屿·归零》初版自动化测试")
+	print("=" .repeat(60))
+	_test_damage()
+	_test_growth()
+	_test_equipment()
+	_test_regions()
+	_test_drops()
+	await _test_integration()
+	print("-".repeat(60))
+	print("通过 %d 项，失败 %d 项" % [passed, failed])
+	print("RESULT: " + ("ALL PASS" if failed == 0 else "FAILED"))
+	get_tree().quit(1 if failed > 0 else 0)
+
+
+func _check(cond: bool, name: String, detail: String = "") -> void:
+	if cond:
+		passed += 1
+		print("  [PASS] " + name)
+	else:
+		failed += 1
+		print("  [FAIL] " + name + (("  -> " + detail) if detail != "" else ""))
+
+
+func _approx(a: float, b: float, eps: float = 0.001) -> bool:
+	return abs(a - b) <= eps
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+# =====================================================================
+# 纯逻辑测试
+# =====================================================================
+
+func _test_damage() -> void:
+	print("\n== 伤害公式（技术文档 2.2） ==")
+	var combat: Dictionary = GameState.combat_cfg()
+	var r: Dictionary = DamageCalculator.player_attack(10.0, 1.0, 0.0, combat, 0.0, 0.5)
+	_check(r.hit and r.damage == 10 and not r.crit, "普攻 10 打 0 防 = 10", str(r))
+	r = DamageCalculator.player_attack(10.0, 1.0, 0.0, combat, 0.0, 0.01)
+	_check(r.hit and r.crit and r.damage == 15, "暴击 ×1.5 = 15", str(r))
+	r = DamageCalculator.player_attack(10.0, 1.0, 0.0, combat, 0.99, 0.5)
+	_check(not r.hit and r.damage == 0, "命中率 0.95：roll 0.99 → MISS", str(r))
+	r = DamageCalculator.player_attack(5.0, 1.0, 10.0, combat, 0.0, 0.5)
+	_check(r.damage == 1, "伤害下限 = 1", str(r.damage))
+	r = DamageCalculator.player_attack(24.0, 1.0, 4.0, combat, 0.0, 0.5)
+	_check(r.damage == 20, "T4 破盾后：24×1.0−4 = 20", str(r.damage))
+	r = DamageCalculator.player_attack(24.0, 1.0, 4.0, combat, 0.0, 0.5)
+	_check(max(1, int(round(float(r.damage) * 0.1))) == 2, "T4 护盾减伤 90%：20 → 2")
+	_check(DamageCalculator.enemy_attack(12.0, 2.0, 0.0) == 10, "T3 无甲：12−2 = 10")
+	_check(DamageCalculator.enemy_attack(12.0, 8.0, 0.2) == 3, "T3 穿甲：round((12−8)×0.8) = 3")
+
+
+func _test_growth() -> void:
+	print("\n== 经验与升级（技术文档 2.5） ==")
+	GameState.reset_new_game()
+	_check(GameState.level == 1 and GameState.exp_to_next == 100, "初始 Lv1 / 100 经验", "lv=%d next=%d" % [GameState.level, GameState.exp_to_next])
+	_check(_approx(GameState.stat_max_hp, 100.0) and _approx(GameState.stat_attack, 10.0) and _approx(GameState.stat_defense, 2.0) and _approx(GameState.stat_speed, 5.0), "初始属性 100 / 10 / 2 / 5.0")
+	GameState.add_exp(45)
+	_check(GameState.level == 1 and GameState.exp == 45, "45 经验不升级")
+	GameState.add_exp(60)
+	_check(GameState.level == 2 and GameState.exp == 5, "累计 105 → Lv2 余 5", "lv=%d exp=%d" % [GameState.level, GameState.exp])
+	_check(GameState.exp_to_next == 135, "Lv2 升级所需 round(100×1.35) = 135", str(GameState.exp_to_next))
+	_check(_approx(GameState.stat_max_hp, 120.0) and _approx(GameState.stat_attack, 13.0) and _approx(GameState.stat_defense, 4.0) and _approx(GameState.stat_speed, 5.2), "Lv2 属性 +20 / +3 / +2 / +0.2")
+	_check(_approx(GameState.hp, 120.0), "升级回满生命", str(GameState.hp))
+	GameState.add_exp(135)
+	_check(GameState.level == 3 and GameState.exp_to_next == 182, "Lv3 需要 round(100×1.35²) = 182", "next=%d" % GameState.exp_to_next)
+
+
+func _test_equipment() -> void:
+	print("\n== 装备系统（技术文档 2.6） ==")
+	GameState.reset_new_game()
+	_check(GameState.equip("insulated_armor"), "装备绝缘护甲")
+	_check(_approx(GameState.stat_defense, 8.0), "防御 2 + 6 = 8", str(GameState.stat_defense))
+	_check(_approx(float(GameState.stat_resistances.get("electric", 0.0)), 0.2), "电击抗性 0.2")
+	_check(not GameState.equip("insulated_armor"), "重复装备无效")
+	_check(GameState.equip("pulse_blade"), "装备脉冲电刃")
+	_check(_approx(GameState.stat_attack, 18.0), "攻击 10 + 8 = 18", str(GameState.stat_attack))
+	_check(GameState.has_trait("arc_aoe"), "获得电弧 AOE 特性")
+	_check(GameState.equip("storage_boots"), "装备储能推进靴")
+	_check(_approx(GameState.stat_speed, 6.0), "速度 5.0 + 1.0 = 6.0", str(GameState.stat_speed))
+	_check(GameState.has_trait("dash_cd_reduce"), "获得冲刺冷却缩减特性")
+	_check(not GameState.equip("not_exist"), "未知装备返回 false")
+
+
+func _test_regions() -> void:
+	print("\n== 区域解锁（技术文档 2.7） ==")
+	GameState.reset_new_game()
+	_check(GameState.is_region_unlocked("dock"), "码头初始解锁")
+	_check(not GameState.is_region_unlocked("solar_array"), "光伏阵列初始锁定")
+	GameState.clear_region("dock")
+	_check(GameState.is_region_unlocked("solar_array"), "净化码头 → 光伏阵列解锁")
+	_check(not GameState.is_region_unlocked("wind_slope"), "风电坡地仍锁定")
+	GameState.clear_region("solar_array")
+	_check(GameState.is_region_unlocked("wind_slope"), "净化光伏阵列 → 风电坡地解锁")
+	_check(GameState.is_region_unlocked("maintenance_tunnel"), "支线维修通道解锁")
+
+
+func _test_drops() -> void:
+	print("\n== 掉落（技术文档 2.3） ==")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12345
+	var dropped: Array = []
+	var drone_def: Dictionary = GameState.enemies_db.get("drone", {})
+	var out: Array = DropSystem.roll(drone_def, rng, dropped)
+	_check(out.size() == 1 and String(out[0].get("item", "")) == "chip_energy", "无人机必掉 1 个能量芯片")
+	var wisp_def: Dictionary = GameState.enemies_db.get("wisp", {})
+	out = DropSystem.roll(wisp_def, rng, dropped)
+	_check(out.size() == 2, "浮游体掉芯片 + 脉冲电刃", str(out.size()))
+	var once_list: Array = ["pulse_blade"]
+	out = DropSystem.roll(wisp_def, rng, once_list)
+	_check(out.size() == 1 and String(out[0].get("item", "")) == "chip_energy", "once 掉落不重复")
+
+
+# =====================================================================
+# 集成测试（真实加载 Main 场景）
+# =====================================================================
+
+func _test_integration() -> void:
+	print("\n== 集成：码头 / 受击 / 装备验证（T3） ==")
+	GameState.reset_new_game()
+	var packed: PackedScene = load("res://scenes/Main.tscn")
+	_main = packed.instantiate()
+	get_tree().root.add_child(_main)
+	await _frames(8)
+	if _main.dialog.visible:
+		_main.dialog.close()
+	await _frames(2)
+
+	_check(_main.current_level != null, "Main 加载了码头关卡")
+	_check(GameState.is_region_cleared("dock"), "码头（安全区）自动净化")
+	var player: Node = _main.current_level.player
+	_check(player != null, "玩家已生成")
+
+	# 输入映射 + 移动（W → 朝相机前方 -Z）
+	var ev := InputEventKey.new()
+	ev.physical_keycode = KEY_W
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await _frames(3)
+	_check(Input.is_action_pressed("move_forward"), "W 键映射到 move_forward")
+	var z0: float = player.global_position.z
+	await _frames(24)
+	var ev_up := InputEventKey.new()
+	ev_up.physical_keycode = KEY_W
+	ev_up.pressed = false
+	Input.parse_input_event(ev_up)
+	await _frames(3)
+	_check(player.global_position.z < z0 - 0.5, "按 W 朝相机前方移动", "z %.2f -> %.2f" % [z0, player.global_position.z])
+
+	# T3：无甲 10 → 穿甲 3
+	var hp0: float = GameState.hp
+	player.receive_attack(12.0, "electric")
+	_check(_approx(hp0 - GameState.hp, 10.0), "T3 无甲受击 12 → 扣 10", str(hp0 - GameState.hp))
+	GameState.equip("insulated_armor")
+	player.invincible_timer = 0.0
+	var hp1: float = GameState.hp
+	player.receive_attack(12.0, "electric")
+	_check(_approx(hp1 - GameState.hp, 3.0), "T3 穿绝缘护甲后 12 → 扣 3", str(hp1 - GameState.hp))
+
+	print("\n== 集成：光伏阵列 / Hitbox / 区域净化 ==")
+	await _main.go_to_region("solar_array", "start")
+	await _frames(6)
+	var level: Node = _main.current_level
+	player = level.player
+	var enemies: Array = get_tree().get_nodes_in_group("enemies")
+	_check(enemies.size() == 3, "光伏阵列生成 3 只漏电巡检无人机", str(enemies.size()))
+
+	# Hitbox 命中
+	var drone: Node = enemies[0]
+	drone.global_position = Vector3(0, 0, 0)
+	player.global_position = Vector3(0, 0.05, 1.6)
+	player.visual.rotation.y = 0.0
+	await _frames(3)
+	var dhp: float = drone.hp
+	for i in 8:
+		if drone.hp < dhp or drone.dead:
+			break
+		player.attack_cd = 0.0
+		player._start_attack()
+		await _frames(14)
+	_check(drone.hp < dhp or drone.dead, "玩家普攻命中敌人（Hitbox 判定）", "hp %.0f -> %.0f" % [dhp, drone.hp])
+
+	# 击杀全部 → 区域净化 → 区域门开启
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e) and not e.get("dead"):
+			e.take_damage(99999)
+	await _frames(6)
+	_check(GameState.is_region_cleared("solar_array"), "击败 3 只怪后区域净化")
+	var wind_gate: Node = null
+	for g in get_tree().get_nodes_in_group("gates"):
+		if String(g.get("target_region")) == "wind_slope":
+			wind_gate = g
+	await _frames(4)
+	_check(wind_gate != null and bool(wind_gate.get("opened")), "区域门自动开启（前置区域已净化）")
+
+	# 芯片拾取 → 经验
+	var exp_before: int = GameState.exp
+	var lv_before: int = GameState.level
+	var chip: Node = load("res://scenes/props/Chip.tscn").instantiate()
+	level.add_child(chip)
+	chip.global_position = player.global_position + Vector3(0.8, 0.6, 0.0)
+	chip.setup(15)
+	await _frames(40)
+	_check(GameState.level > lv_before or GameState.exp >= exp_before + 15, "拾取能量芯片获得经验", "exp %d -> %d, lv %d -> %d" % [exp_before, GameState.exp, lv_before, GameState.level])
+
+	print("\n== 集成：风电坡地 / 死亡重试（T5） / 信标传送（T6） ==")
+	await _main.go_to_region("wind_slope", "start")
+	await _frames(6)
+	_check(get_tree().get_nodes_in_group("enemies").size() == 3, "风电坡地生成 3 只污染浮游体", str(get_tree().get_nodes_in_group("enemies").size()))
+	GameState.save_checkpoint("wind_slope")
+	player = _main.current_level.player
+	GameState.hp = 1.0
+	player.invincible_timer = 0.0
+	player.receive_attack(999.0, "physical")
+	await _frames(4)
+	_check(GameState.game_over and _main.result_panel.visible, "生命归零 → 弹出失败面板")
+	_check(GameState.equipped.has("insulated_armor") and GameState.level >= 1, "死亡后保留等级与装备")
+	_main._on_retry_pressed()
+	await _frames(12)
+	_check(not GameState.game_over and String(_main.current_level.get("region_id")) == "wind_slope", "重试回到最近存档点区域")
+	_check(_approx(GameState.hp, GameState.stat_max_hp), "复活后生命回满", "%s / %s" % [GameState.hp, GameState.stat_max_hp])
+	_check(get_tree().get_nodes_in_group("enemies").size() == 3, "当前区域怪物重置")
+
+	# 信标传送回码头，属性装备不丢
+	_main._on_beacon_chosen("dock")
+	await _frames(12)
+	_check(String(_main.current_level.get("region_id")) == "dock", "信标传送回码头")
+	_check(GameState.equipped.has("insulated_armor") and _approx(GameState.stat_defense, 8.0), "传送后装备与属性不丢失")
+
+	print("\n== 集成：岛心 Boss / 三节点破盾（T4） ==")
+	await _main.go_to_region("nest", "start")
+	await _frames(6)
+	var boss: Node = null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if String(e.get("enemy_id")) == "nest_boss":
+			boss = e
+	_check(boss != null, "岛心生成 Boss 污染母巢")
+	_check(boss != null and String(boss.state) == "SHIELDED" and boss.nodes.size() == 3, "Boss 初始为过载护盾 + 3 个泄能节点")
+	var bhp: float = boss.hp
+	boss.take_damage(20)
+	_check(_approx(bhp - boss.hp, 2.0), "T4 护盾开启：20 伤害被减为 2", str(bhp - boss.hp))
+	for n in boss.nodes:
+		n.take_damage(999)
+	await _frames(3)
+	_check(String(boss.state) == "EXPOSED" and not boss.shield.visible, "击破 3 个节点 → 护盾破碎进入暴露")
+	bhp = boss.hp
+	boss.take_damage(20)
+	_check(_approx(bhp - boss.hp, 20.0), "T4 破盾后：20 伤害正常生效", str(bhp - boss.hp))
+	boss.hp = boss.max_hp * 0.65
+	boss.take_damage(1)
+	_check(String(boss.state) == "SHIELDED", "血量跌破 66% → 重新展开护盾")
+	_check(not boss.nodes[0].dead and boss.nodes[0].visible, "泄能节点重置")
+	for n in boss.nodes:
+		n.take_damage(999)
+	await _frames(3)
+	_check(String(boss.state) == "EXPOSED", "二次破盾")
+	boss.take_damage(99999)
+	await _frames(4)
+	_check(bool(boss.dead), "Boss 被击败")
+	_check(GameState.is_region_cleared("nest"), "岛心区域净化")
+	# 等待 1.6s 结局计时器（按帧轮询，避免不同机器帧率造成竞态）
+	var waited: int = 0
+	while not GameState.victory and waited < 900:
+		await get_tree().process_frame
+		waited += 1
+	await _frames(2)
+	_check(GameState.victory and _main.dialog.visible, "Boss 击败后进入「归零」结局对话", "victory=%s dialog=%s waited=%d" % [str(GameState.victory), str(_main.dialog.visible), waited])
+	if _main.dialog.visible:
+		_main.dialog.close()
+	await _frames(3)
+	_check(_main.result_panel.visible, "结局后显示通关结算")

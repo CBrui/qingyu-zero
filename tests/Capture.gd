@@ -1,0 +1,38 @@
+extends Node
+## 开发用截图脚本：godot --path . res://tests/Capture.tscn
+## 把几个关键画面存到 user://shots/*.png，便于无头环境外的视觉检查
+
+var _main: Node
+
+
+func _ready() -> void:
+	await get_tree().process_frame
+	DirAccess.make_dir_recursive_absolute("user://shots")
+	_main = load("res://scenes/Main.tscn").instantiate()
+	get_tree().root.add_child(_main)
+	await _wait(25)
+	if _main.dialog.visible:
+		await _shot("01_intro")
+		_main.dialog.close()
+	await _wait(12)
+	await _shot("02_dock")
+	await _main.go_to_region("solar_array", "start")
+	await _wait(45)
+	await _shot("03_solar_array")
+	await _main.go_to_region("nest", "start")
+	await _wait(45)
+	await _shot("04_boss")
+	print("SHOTS_DIR=", ProjectSettings.globalize_path("user://shots"))
+	get_tree().quit()
+
+
+func _wait(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func _shot(shot_name: String) -> void:
+	await RenderingServer.frame_post_draw
+	var img: Image = get_viewport().get_texture().get_image()
+	img.save_png("user://shots/%s.png" % shot_name)
+	print("saved ", shot_name)

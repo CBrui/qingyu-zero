@@ -1,0 +1,235 @@
+extends CharacterBody3D
+class_name EnemyBase
+## 敌人基类（技术文档 2.3）：读 data/enemies.json 初始化，子类只写外观与 AI
+## 受击通过 Hurtbox(Area3D, layer 8) → apply_hit → take_damage
+
+signal died(enemy: Node)
+
+var enemy_id: String = ""
+var def: Dictionary = {}
+var params: Dictionary = {}
+var hp: float = 1.0
+var max_hp: float = 1.0
+var attack: float = 0.0
+var defense: float = 0.0
+var speed: float = 0.0
+var exp_reward: int = 0
+var region_id: String = ""
+var player: Node3D = null
+var dead: bool = false
+var free_on_death: bool = true
+var gravity: float = 20.0
+
+# 受击盒（球形，子类按体型覆盖）
+var hurt_radius: float = 0.9
+var hurt_center_y: float = 1.0
+var collision_radius: float = 0.45
+var collision_height: float = 1.4
+var collision_center_y: float = 0.7
+
+var _visual: Node3D
+var _spawn_pos: Vector3
+var _flash_timer: float = 0.0
+var _flashing: bool = false
+
+
+func setup(id: String, region: String = "") -> void:
+	enemy_id = id
+	region_id = region
+	def = GameState.enemies_db.get(id, {})
+	params = def.get("behavior_params", {})
+	max_hp = float(def.get("hp", 10.0))
+	hp = max_hp
+	attack = float(def.get("attack", 0.0))
+	defense = float(def.get("defense", 0.0))
+	speed = float(def.get("speed", 1.0))
+	exp_reward = int(def.get("exp_reward", 0))
+
+
+func _ready() -> void:
+	add_to_group("enemies")
+	add_to_group("damageable")
+	collision_layer = 4
+	collision_mask = 1
+	_spawn_pos = global_position
+	_build_collision()
+	_build_visual()
+	_build_hurtbox()
+	player = get_tree().get_first_node_in_group("player")
+
+
+func _build_collision() -> void:
+	var col := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = collision_radius
+	cap.height = collision_height
+	col.shape = cap
+	col.position = Vector3(0, collision_center_y, 0)
+	add_child(col)
+
+
+func _build_hurtbox() -> void:
+	var hb := Hurtbox.new()
+	hb.target = self
+	var cs := CollisionShape3D.new()
+	var sph := SphereShape3D.new()
+	sph.radius = hurt_radius
+	cs.shape = sph
+	cs.position = Vector3(0, hurt_center_y, 0)
+	hb.add_child(cs)
+	add_child(hb)
+
+
+func _build_visual() -> void:
+	_visual = Node3D.new()
+	_visual.name = "Visual"
+	add_child(_visual)
+
+
+# =====================================================================
+# 通用：受击 / 死亡 / 飘字闪烁
+# =====================================================================
+
+func get_defense() -> float:
+	return defense
+
+
+func modify_incoming_damage(amount: int) -> int:
+	return amount
+
+
+func take_damage(amount: int, is_crit: bool = false, _source: Node = null) -> void:
+	if dead:
+		return
+	var final_damage: int = modify_incoming_damage(amount)
+	hp -= float(final_damage)
+	_flash_timer = 0.12
+	_flashing = true
+	var color := Color(1.0, 0.86, 0.25) if is_crit else Color(1.0, 1.0, 1.0)
+	var text: String = str(final_damage) + ("!" if is_crit else "")
+	FloatingText.spawn(get_parent(), global_position + Vector3(0, hurt_center_y + hurt_radius + 0.6, 0), text, color, 58 if is_crit else 44)
+	if hp <= 0.0:
+		die()
+
+
+func die() -> void:
+	if dead:
+		return
+	dead = true
+	var drops: Array = DropSystem.roll(def, GameState.rng, GameState.dropped_once)
+	DropSystem.spawn_drops(get_parent(), global_position, drops, exp_reward)
+	# 无掉落表的敌人（Boss）直接结算经验
+	if def.get("drop_table", []).is_empty():
+		GameState.add_exp(exp_reward)
+	died.emit(self)
+	if free_on_death:
+		queue_free()
+
+
+func _process(delta: float) -> void:
+	if _flash_timer > 0.0:
+		_flash_timer -= delta
+		_visual.scale = Vector3.ONE * 1.08
+		if _flash_timer <= 0.0 and _flashing:
+			_flashing = false
+			_visual.scale = Vector3.ONE
+
+
+# =====================================================================
+# AI 辅助
+# =====================================================================
+
+func ai_active() -> bool:
+	return not GameState.ui_blocked and not GameState.game_over and not GameState.victory and not dead
+
+
+func refresh_player() -> void:
+	if player == null or not is_instance_valid(player):
+		player = get_tree().get_first_node_in_group("player")
+
+
+func dist_to_player() -> float:
+	refresh_player()
+	if player == null:
+		return 9999.0
+	var d: Vector3 = player.global_position - global_position
+	d.y = 0.0
+	return d.length()
+
+
+func dir_to_player() -> Vector3:
+	refresh_player()
+	if player == null:
+		return Vector3.ZERO
+	var d: Vector3 = player.global_position - global_position
+	d.y = 0.0
+	return d.normalized() if d.length() > 0.001 else Vector3.ZERO
+
+
+func move_horizontal(dir: Vector3, spd: float, delta: float) -> void:
+	velocity.x = dir.x * spd
+	velocity.z = dir.z * spd
+	if is_on_floor():
+		velocity.y = -0.5
+	else:
+		velocity.y -= gravity * delta
+	move_and_slide()
+
+
+func face(dir: Vector3, delta: float, rate: float = 10.0) -> void:
+	if dir.length() > 0.05 and _visual != null:
+		_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-dir.x, -dir.z), rate * delta)
+
+
+# =====================================================================
+# 灰盒建模小工具
+# =====================================================================
+
+func _make_mat(color: Color, emission: float = 0.0, alpha: float = 1.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(color.r, color.g, color.b, alpha)
+	if emission > 0.0:
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = emission
+	if alpha < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
+
+
+func _add_box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, emission: float = 0.0, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = _make_mat(color, emission)
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+	return mi
+
+
+func _add_sphere(parent: Node3D, radius: float, pos: Vector3, color: Color, emission: float = 0.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.material = _make_mat(color, emission)
+	mi.mesh = mesh
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+func _add_cylinder(parent: Node3D, radius: float, height: float, pos: Vector3, color: Color, emission: float = 0.0, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.material = _make_mat(color, emission)
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+	return mi

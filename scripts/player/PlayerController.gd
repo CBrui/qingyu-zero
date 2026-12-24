@@ -1,0 +1,448 @@
+extends CharacterBody3D
+class_name PlayerController
+## 玩家机甲「青鸾-07」（技术文档 2.1 / 2.2）
+## 移动：WASD 相对相机朝向；相机：弹簧平滑跟随（top_level + lerp）；冲刺：Shift 耗能；
+## 攻击：J（Hitbox 判定）；技能：K「净化脉冲」（AoE）；交互：E
+
+const GRAVITY := 24.0
+const CAM_OFFSET := Vector3(0.0, 5.8, 7.6)
+const DASH_TIME := 0.18
+const SKILL_RADIUS := 4.6
+
+var invincible_timer := 0.0
+var attack_cd := 0.0
+var attack_cooldown := 0.45
+var swing_timer := 0.0
+var swing_window := 0.16
+var dash_timer := 0.0
+var dash_cd := 0.0
+var dash_dir := Vector3.ZERO
+var skill_cd := SkillCooldown.new()
+var skill_radius := SKILL_RADIUS
+var camera: Camera3D
+var visual: Node3D
+var weapon_pivot: Node3D
+var hitbox: Hitbox
+var hit_set: Dictionary = {}
+var arc_done := false
+var _flash_timer := 0.0
+var _dead := false
+var _bob_t := 0.0
+
+
+func _ready() -> void:
+	add_to_group("player")
+	collision_layer = 2
+	collision_mask = 1
+	floor_snap_length = 0.3
+
+	var col := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.45
+	capsule.height = 1.7
+	col.shape = capsule
+	col.position = Vector3(0, 0.85, 0)
+	add_child(col)
+
+	_build_visual()
+
+	hitbox = Hitbox.new()
+	var hb_shape := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 1.95
+	hb_shape.shape = sphere
+	hitbox.add_child(hb_shape)
+	hitbox.position = Vector3(0, 1.0, -1.25)
+	visual.add_child(hitbox)
+
+	camera = Camera3D.new()
+	camera.fov = 55.0
+	camera.far = 120.0
+	camera.current = true
+	add_child(camera)
+	camera.top_level = true
+	camera.global_position = global_position + CAM_OFFSET
+	camera.look_at(global_position + Vector3(0, 1.1, 0), Vector3.UP)
+
+	GameState.hp_changed.connect(_on_hp_changed)
+
+
+func _on_hp_changed(hp: float, _max_hp: float) -> void:
+	if hp <= 0.0:
+		_dead = true
+
+
+# =====================================================================
+# 外观（灰盒原型：青白主色 + 橙黄能量核心 + 肩部净化模块）
+# =====================================================================
+
+func _mat(color: Color, emission: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	if emission > 0.0:
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = emission
+	return m
+
+
+func _build_visual() -> void:
+	visual = Node3D.new()
+	visual.name = "Visual"
+	add_child(visual)
+
+	var body := MeshInstance3D.new()
+	var body_mesh := CapsuleMesh.new()
+	body_mesh.radius = 0.42
+	body_mesh.height = 1.35
+	body_mesh.material = _mat(Color(0.86, 0.96, 1.0), 0.15)
+	body.mesh = body_mesh
+	body.position = Vector3(0, 1.0, 0)
+	visual.add_child(body)
+
+	var visor := MeshInstance3D.new()
+	var visor_mesh := BoxMesh.new()
+	visor_mesh.size = Vector3(0.38, 0.14, 0.28)
+	visor_mesh.material = _mat(Color(0.1, 0.25, 0.4), 0.2)
+	visor.mesh = visor_mesh
+	visor.position = Vector3(0, 1.58, -0.08)
+	visual.add_child(visor)
+
+	# 橙黄能量核心（随等级略微变大）
+	var core := MeshInstance3D.new()
+	var core_mesh := SphereMesh.new()
+	core_mesh.radius = 0.15
+	core_mesh.height = 0.3
+	core_mesh.material = _mat(Color(1.0, 0.72, 0.2), 3.0)
+	core.mesh = core_mesh
+	core.position = Vector3(0, 1.18, -0.36)
+	visual.add_child(core)
+	var core_scale := 1.0 + 0.06 * float(max(0, GameState.level - 1))
+	core.scale = Vector3.ONE * core_scale
+
+	# 肩部净化模块
+	var shoulder := MeshInstance3D.new()
+	var shoulder_mesh := BoxMesh.new()
+	shoulder_mesh.size = Vector3(0.36, 0.24, 0.4)
+	shoulder_mesh.material = _mat(Color(0.35, 0.85, 1.0), 1.2)
+	shoulder.mesh = shoulder_mesh
+	shoulder.position = Vector3(-0.52, 1.42, 0)
+	visual.add_child(shoulder)
+
+	# 右臂电能工具（挥击时转动）
+	weapon_pivot = Node3D.new()
+	weapon_pivot.position = Vector3(0.52, 1.15, 0)
+	visual.add_child(weapon_pivot)
+
+	var arm := MeshInstance3D.new()
+	var arm_mesh := BoxMesh.new()
+	arm_mesh.size = Vector3(0.12, 0.12, 0.85)
+	arm_mesh.material = _mat(Color(0.55, 0.9, 1.0), 1.0)
+	arm.mesh = arm_mesh
+	arm.position = Vector3(0, 0, -0.42)
+	weapon_pivot.add_child(arm)
+
+	var tip := MeshInstance3D.new()
+	var tip_mesh := BoxMesh.new()
+	tip_mesh.size = Vector3(0.22, 0.22, 0.22)
+	tip_mesh.material = _mat(Color(1.0, 0.8, 0.3), 2.0)
+	tip.mesh = tip_mesh
+	tip.position = Vector3(0, 0, -0.88)
+	weapon_pivot.add_child(tip)
+
+
+# =====================================================================
+# 主循环
+# =====================================================================
+
+func _physics_process(delta: float) -> void:
+	if _dead:
+		return
+
+	attack_cd = max(0.0, attack_cd - delta)
+	dash_cd = max(0.0, dash_cd - delta)
+	invincible_timer = max(0.0, invincible_timer - delta)
+	skill_cd.tick(delta)
+	GameState.skill_cd_remaining = skill_cd.remaining
+	GameState.skill_cd_total = skill_cd.total
+
+	if _flash_timer > 0.0:
+		_flash_timer -= delta
+		visual.scale = Vector3.ONE * 1.12 if _flash_timer > 0.0 else Vector3.ONE
+	else:
+		visual.scale = Vector3.ONE
+
+	_update_camera(delta)
+	_bob_t += delta
+	_update_prompt()
+
+	if GameState.ui_blocked or GameState.game_over or GameState.victory:
+		velocity.x = 0.0
+		velocity.z = 0.0
+		_apply_gravity(delta)
+		move_and_slide()
+		return
+
+	GameState.regen_energy(6.0 * delta)
+
+	# ---- 输入 ----
+	var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var dir := Vector3(input_vec.x, 0.0, input_vec.y)
+	if dir.length() > 0.1:
+		dir = dir.normalized()
+
+	if Input.is_action_just_pressed("dodge"):
+		_try_dash(dir)
+	if Input.is_action_just_pressed("attack") and attack_cd <= 0.0:
+		_start_attack()
+	if Input.is_action_just_pressed("skill"):
+		_try_skill()
+	if Input.is_action_just_pressed("interact"):
+		_try_interact()
+
+	# ---- 移动 ----
+	if dash_timer > 0.0:
+		dash_timer -= delta
+		var dash_cfg: Dictionary = GameState.combat_cfg().get("dash", {})
+		var dash_speed: float = float(dash_cfg.get("distance", 4.0)) / DASH_TIME
+		velocity.x = dash_dir.x * dash_speed
+		velocity.z = dash_dir.z * dash_speed
+	else:
+		velocity.x = dir.x * GameState.stat_speed
+		velocity.z = dir.z * GameState.stat_speed
+	_apply_gravity(delta)
+	move_and_slide()
+
+	if dir.length() > 0.1:
+		visual.rotation.y = lerp_angle(visual.rotation.y, atan2(-dir.x, -dir.z), 14.0 * delta)
+
+	# ---- 挥击窗口 ----
+	if swing_timer > 0.0:
+		swing_timer -= delta
+		hitbox.set_active(true)
+		_process_hits()
+		var t: float = 1.0 - clampf(swing_timer / swing_window, 0.0, 1.0)
+		weapon_pivot.rotation.y = lerp_angle(deg_to_rad(55.0), deg_to_rad(-75.0), t)
+	else:
+		hitbox.set_active(false)
+		weapon_pivot.rotation.y = lerp_angle(weapon_pivot.rotation.y, deg_to_rad(15.0), 12.0 * delta)
+
+
+func _apply_gravity(delta: float) -> void:
+	if is_on_floor():
+		velocity.y = -0.5
+	else:
+		velocity.y -= GRAVITY * delta
+
+
+func _update_camera(delta: float) -> void:
+	var target := global_position + CAM_OFFSET
+	var k: float = 1.0 - exp(-7.0 * delta)
+	camera.global_position = camera.global_position.lerp(target, k)
+	camera.look_at(global_position + Vector3(0, 1.1, 0), Vector3.UP)
+
+
+# =====================================================================
+# 攻击
+# =====================================================================
+
+func _start_attack() -> void:
+	attack_cd = attack_cooldown
+	swing_timer = swing_window
+	hit_set.clear()
+	arc_done = false
+	# 自动面向最近的敌人，手感更稳
+	var nearest: Node3D = _nearest_damageable(5.0)
+	if nearest != null:
+		var to := nearest.global_position - global_position
+		to.y = 0.0
+		if to.length() > 0.05:
+			visual.rotation.y = atan2(-to.x, -to.z)
+
+
+func _process_hits() -> void:
+	for area in hitbox.get_targets():
+		if not (area is Area3D) or not area.has_method("apply_hit"):
+			continue
+		if hit_set.has(area):
+			continue
+		var target: Node = area.get("target")
+		if target == null or not is_instance_valid(target):
+			continue
+		if target.get("dead") == true:
+			continue
+		hit_set[area] = true
+		var def: float = 0.0
+		if target.has_method("get_defense"):
+			def = float(target.get_defense())
+		var combat: Dictionary = GameState.combat_cfg()
+		var res: Dictionary = DamageCalculator.player_attack(
+			GameState.stat_attack, 1.0, def, combat, GameState.rng.randf(), GameState.rng.randf())
+		if res.get("hit", false):
+			area.apply_hit(int(res.damage), bool(res.crit), self)
+			_try_arc_aoe(target, int(res.damage))
+		else:
+			FloatingText.spawn(get_parent(), target.global_position + Vector3(0, 1.9, 0), "MISS", Color(0.78, 0.84, 0.9), 36)
+
+
+func _try_arc_aoe(primary: Node, base_damage: int) -> void:
+	if arc_done or not GameState.has_trait("arc_aoe"):
+		return
+	arc_done = true
+	var params: Dictionary = {}
+	var item: Dictionary = GameState.equipment_db.get("pulse_blade", {})
+	params = item.get("params", {})
+	var radius: float = float(params.get("arc_radius", 2.5))
+	var ratio: float = float(params.get("arc_damage_ratio", 0.3))
+	for node in get_tree().get_nodes_in_group("damageable"):
+		if node == primary or not is_instance_valid(node):
+			continue
+		if node.get("dead") == true:
+			continue
+		if node.global_position.distance_to(primary.global_position) <= radius:
+			var arc_dmg: int = max(1, int(round(float(base_damage) * ratio)))
+			if node.has_method("take_damage"):
+				node.take_damage(arc_dmg, false, self)
+
+
+func _try_skill() -> void:
+	if not skill_cd.is_ready():
+		GameState.toast("净化脉冲冷却中")
+		return
+	var combat: Dictionary = GameState.combat_cfg()
+	var skill: Dictionary = combat.get("skill", {})
+	var cost: float = float(skill.get("energy_cost", 30.0))
+	if not GameState.consume_energy(cost):
+		GameState.toast("能量不足")
+		return
+	var cd: float = float(skill.get("cooldown", 5.0))
+	skill_cd.start(cd)
+	_spawn_pulse_ring()
+	for node in get_tree().get_nodes_in_group("damageable"):
+		if not is_instance_valid(node) or node.get("dead") == true:
+			continue
+		if node.global_position.distance_to(global_position) > skill_radius:
+			continue
+		var def: float = 0.0
+		if node.has_method("get_defense"):
+			def = float(node.get_defense())
+		var res: Dictionary = DamageCalculator.player_attack(
+			GameState.stat_attack, float(skill.get("multiplier", 1.5)), def, combat,
+			GameState.rng.randf(), GameState.rng.randf())
+		if res.get("hit", false):
+			node.take_damage(int(res.damage), bool(res.crit), self)
+		else:
+			FloatingText.spawn(get_parent(), node.global_position + Vector3(0, 1.9, 0), "MISS", Color(0.78, 0.84, 0.9), 36)
+
+
+func _spawn_pulse_ring() -> void:
+	var ring := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = skill_radius
+	mesh.bottom_radius = skill_radius
+	mesh.height = 0.08
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.3, 0.9, 1.0, 0.45)
+	mesh.material = mat
+	ring.mesh = mesh
+	ring.position = global_position + Vector3(0, 0.12, 0)
+	get_parent().add_child(ring)
+	var tw := ring.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(1.05, 1.0, 1.05), 0.35)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.45)
+	tw.chain().tween_callback(ring.queue_free)
+
+
+func _try_dash(dir: Vector3) -> void:
+	if dash_cd > 0.0:
+		return
+	var dash_cfg: Dictionary = GameState.combat_cfg().get("dash", {})
+	var cost: float = float(dash_cfg.get("energy_cost", 20.0))
+	if not GameState.consume_energy(cost):
+		return
+	var cd: float = float(dash_cfg.get("cooldown", 1.5))
+	if GameState.has_trait("dash_cd_reduce"):
+		cd *= 0.7
+	dash_cd = cd
+	dash_timer = DASH_TIME
+	if dir.length() > 0.1:
+		dash_dir = dir
+	else:
+		dash_dir = -visual.global_transform.basis.z
+		dash_dir.y = 0.0
+		dash_dir = dash_dir.normalized()
+
+
+# =====================================================================
+# 受击
+# =====================================================================
+
+func receive_attack(enemy_attack_value: float, damage_type: String = "physical") -> void:
+	if _dead or invincible_timer > 0.0 or GameState.game_over or GameState.victory:
+		return
+	var inv: float = float(GameState.combat_cfg().get("invincible_time", 0.4))
+	invincible_timer = inv
+	_flash_timer = 0.12
+	var resistance: float = float(GameState.stat_resistances.get(damage_type, 0.0))
+	var dmg: int = DamageCalculator.enemy_attack(enemy_attack_value, GameState.stat_defense, resistance)
+	GameState.damage_player(dmg)
+	FloatingText.spawn(get_parent(), global_position + Vector3(0, 1.9, 0), "-%d" % dmg, Color(1.0, 0.36, 0.3), 50)
+
+
+# =====================================================================
+# 交互
+# =====================================================================
+
+func _nearest_interactable(max_dist: float = 2.8) -> Node:
+	var best: Node = null
+	var best_d: float = 9999.0
+	for n in get_tree().get_nodes_in_group("interactables"):
+		if not is_instance_valid(n) or not n.has_method("interact"):
+			continue
+		var radius: float = float(n.get("radius")) if n.get("radius") != null else max_dist
+		var d: float = n.global_position.distance_to(global_position)
+		if d <= min(radius, max_dist) and d < best_d:
+			best_d = d
+			best = n
+	return best
+
+
+func _update_prompt() -> void:
+	if GameState.ui_blocked or GameState.game_over or GameState.victory:
+		GameState.prompt_text = ""
+		return
+	var n := _nearest_interactable()
+	if n != null:
+		GameState.prompt_text = String(n.get_prompt())
+		return
+	# 未解锁的区域门提示
+	for gate in get_tree().get_nodes_in_group("gates"):
+		if not is_instance_valid(gate) or bool(gate.get("opened")):
+			continue
+		var d: float = Vector2(gate.global_position.x - global_position.x, gate.global_position.z - global_position.z).length()
+		if d <= 4.5:
+			GameState.prompt_text = String(gate.get_locked_hint())
+			return
+	GameState.prompt_text = ""
+
+
+func _try_interact() -> void:
+	var n := _nearest_interactable()
+	if n != null:
+		n.interact(self)
+
+
+func _nearest_damageable(max_dist: float) -> Node3D:
+	var best: Node3D = null
+	var best_d: float = max_dist
+	for node in get_tree().get_nodes_in_group("damageable"):
+		if not is_instance_valid(node) or node.get("dead") == true:
+			continue
+		var d: float = node.global_position.distance_to(global_position)
+		if d < best_d:
+			best_d = d
+			best = node
+	return best

@@ -1,0 +1,91 @@
+extends Node3D
+class_name EquipmentPickup
+## 可拾取装备：靠近提示「按 E 装备」，交互后调用 GameState.equip()（技术文档 2.6）
+
+var item_id: String = ""
+var region_id: String = ""
+var radius: float = 2.8
+var _t: float = 0.0
+var _visual: Node3D
+var _taken: bool = false
+
+
+func setup(id: String, region: String = "") -> void:
+	item_id = id
+	region_id = region
+
+
+func _ready() -> void:
+	add_to_group("interactables")
+	_visual = Node3D.new()
+	add_child(_visual)
+
+	# 基座
+	var pedestal := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.55
+	pm.bottom_radius = 0.7
+	pm.height = 0.25
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color(0.22, 0.3, 0.36)
+	pm.material = pmat
+	pedestal.mesh = pm
+	pedestal.position = Vector3(0, 0.125, 0)
+	_visual.add_child(pedestal)
+
+	# 装备本体（金色发光）
+	var item := MeshInstance3D.new()
+	var im := BoxMesh.new()
+	im.size = Vector3(0.62, 0.2, 0.86)
+	var imat := StandardMaterial3D.new()
+	imat.albedo_color = Color(1.0, 0.82, 0.3)
+	imat.emission_enabled = true
+	imat.emission = Color(1.0, 0.75, 0.25)
+	imat.emission_energy_multiplier = 1.6
+	im.material = imat
+	item.mesh = im
+	item.position = Vector3(0, 0.95, 0)
+	item.rotation = Vector3(deg_to_rad(18), 0, deg_to_rad(8))
+	_visual.add_child(item)
+
+	# 名牌
+	var label := Label3D.new()
+	label.text = GameState.equipment_name(item_id)
+	label.font = load("res://assets/ui/default_font.tres")
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size = 42
+	label.pixel_size = 0.0055
+	label.modulate = Color(1.0, 0.88, 0.5)
+	label.outline_size = 8
+	label.outline_modulate = Color(0, 0, 0, 0.8)
+	label.position = Vector3(0, 1.9, 0)
+	add_child(label)
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	_visual.rotation.y += delta * 0.9
+	_visual.position.y = sin(_t * 2.0) * 0.06
+
+
+func get_prompt() -> String:
+	return "按 E 装备「%s」" % GameState.equipment_name(item_id)
+
+
+func interact(_player: Node) -> void:
+	if _taken:
+		return
+	_taken = true
+	if GameState.equip(item_id):
+		var stats: Dictionary = {
+			"max_hp": GameState.stat_max_hp,
+			"attack": GameState.stat_attack,
+			"defense": GameState.stat_defense,
+			"speed": GameState.stat_speed,
+		}
+		GameState.toast("已装备「%s」—— 攻击 %d · 防御 %d · 速度 %.1f" % [
+			GameState.equipment_name(item_id), int(stats.attack), int(stats.defense), float(stats.speed)])
+		FloatingText.spawn(get_parent(), global_position + Vector3(0, 1.8, 0), "已装备", Color(1.0, 0.85, 0.35), 40)
+	if region_id != "":
+		GameState.clear_region(region_id)
+	queue_free()

@@ -1,0 +1,351 @@
+extends Node3D
+class_name LevelBase
+## 关卡基类（技术文档 2.7）：搭环境、按 data/regions.json 生成怪物与道具、
+## 区域净化判定、区域门 / 信标 / 终端。子类只写 _build_layout() 与配色。
+
+const ARENA := 24.0
+
+var region_id: String = ""
+var region: Dictionary = {}
+var player: CharacterBody3D = null
+var spawn_points: Dictionary = {}
+var enemy_spawns: Array = []
+var enemy_total: int = 0
+var enemy_dead: int = 0
+var cleared: bool = false
+var _enemy_scene_cache: Dictionary = {}
+
+
+func _ready() -> void:
+	region = GameState.regions_db.get(region_id, {})
+	_build_environment()
+	_build_layout()
+	_spawn_player()
+	_spawn_enemies()
+	if bool(region.get("auto_clear", false)) and not GameState.is_region_cleared(region_id):
+		cleared = true
+		GameState.clear_region(region_id)
+	if GameState.is_region_cleared(region_id):
+		cleared = true
+
+
+# =====================================================================
+# 子类覆盖
+# =====================================================================
+
+func _build_layout() -> void:
+	pass
+
+
+func _ground_color() -> Color:
+	return Color(0.16, 0.22, 0.26)
+
+
+func _sky_color() -> Color:
+	return Color(0.04, 0.07, 0.1)
+
+
+func _fog_color() -> Color:
+	return Color(0.3, 0.42, 0.48)
+
+
+func _on_boss_defeated() -> void:
+	pass
+
+
+# =====================================================================
+# 环境
+# =====================================================================
+
+func _build_environment() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = _sky_color()
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.62, 0.76, 0.86)
+	env.ambient_light_energy = 0.6
+	env.fog_enabled = true
+	env.fog_light_color = _fog_color()
+	env.fog_density = 0.006
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-52.0, -35.0, 0.0)
+	sun.light_energy = 1.15
+	sun.shadow_enabled = true
+	add_child(sun)
+
+	# 地面
+	var ground := StaticBody3D.new()
+	ground.collision_layer = 1
+	ground.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(ARENA * 2.0, 1.0, ARENA * 2.0)
+	cs.shape = box
+	cs.position = Vector3(0, -0.5, 0)
+	ground.add_child(cs)
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(ARENA * 2.0, 1.0, ARENA * 2.0)
+	mesh.material = make_material(_ground_color())
+	mi.mesh = mesh
+	mi.position = Vector3(0, -0.5, 0)
+	ground.add_child(mi)
+	add_child(ground)
+
+	# 四周围墙
+	_add_wall(Vector3(ARENA * 2.0, 6.0, 1.0), Vector3(0, 3.0, -ARENA))
+	_add_wall(Vector3(ARENA * 2.0, 6.0, 1.0), Vector3(0, 3.0, ARENA))
+	_add_wall(Vector3(1.0, 6.0, ARENA * 2.0), Vector3(-ARENA, 3.0, 0))
+	_add_wall(Vector3(1.0, 6.0, ARENA * 2.0), Vector3(ARENA, 3.0, 0))
+
+
+func _add_wall(size: Vector3, pos: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.position = pos
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cs.shape = box
+	body.add_child(cs)
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = make_material(_fog_color().darkened(0.45))
+	mi.mesh = mesh
+	body.add_child(mi)
+	add_child(body)
+	return body
+
+
+# =====================================================================
+# 建模小工具
+# =====================================================================
+
+func make_material(color: Color, emission: float = 0.0, alpha: float = 1.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(color.r, color.g, color.b, alpha)
+	if emission > 0.0:
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = emission
+	if alpha < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
+
+
+func add_box_visual(parent: Node3D, size: Vector3, pos: Vector3, color: Color, emission: float = 0.0, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = make_material(color, emission)
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+	return mi
+
+
+func add_cylinder_visual(parent: Node3D, radius: float, height: float, pos: Vector3, color: Color, emission: float = 0.0, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.material = make_material(color, emission)
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+	return mi
+
+
+func add_sphere_visual(parent: Node3D, radius: float, pos: Vector3, color: Color, emission: float = 0.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.material = make_material(color, emission)
+	mi.mesh = mesh
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+func add_box_collider(parent: Node3D, size: Vector3, pos: Vector3, color: Color = Color(0.22, 0.26, 0.3), rot: Vector3 = Vector3.ZERO) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.position = pos
+	body.rotation = rot
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cs.shape = box
+	body.add_child(cs)
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = make_material(color)
+	mi.mesh = mesh
+	body.add_child(mi)
+	parent.add_child(body)
+	return body
+
+
+# =====================================================================
+# 关卡元素
+# =====================================================================
+
+func add_spawn(hint: String, pos: Vector3) -> void:
+	spawn_points[hint] = pos
+
+
+func add_enemy_spawn(id: String, pos: Vector3) -> void:
+	enemy_spawns.append({"id": id, "pos": pos})
+
+
+func add_gate(target: String, pos: Vector3, gap: float = 6.0) -> void:
+	var gate: RegionGate = preload("res://scenes/props/RegionGate.tscn").instantiate()
+	gate.setup(target, Vector3(gap, 4.4, 0.8))
+	gate.position = pos
+	add_child(gate)
+	# 门两侧的墙，保证只能从门通过
+	var wall_w: float = ARENA - gap * 0.5
+	for side in [-1.0, 1.0]:
+		_add_wall(Vector3(wall_w, 6.0, 1.0), Vector3(side * (gap * 0.5 + wall_w * 0.5), 3.0, pos.z))
+
+
+func add_beacon(rid: String, pos: Vector3, checkpoint: bool = false) -> void:
+	var beacon: Beacon = preload("res://scenes/props/Beacon.tscn").instantiate()
+	beacon.setup(rid, checkpoint)
+	beacon.position = pos
+	add_child(beacon)
+
+
+func add_equipment_pickup(item_id: String, pos: Vector3, rid: String = "") -> void:
+	var eq: EquipmentPickup = preload("res://scenes/props/Equipment.tscn").instantiate()
+	eq.setup(item_id, rid)
+	eq.position = pos
+	add_child(eq)
+
+
+func add_terminal(pos: Vector3, prompt: String, action: Callable, color: Color = Color(0.3, 0.75, 0.95)) -> Interactable:
+	var t := Interactable.new()
+	t.prompt_text = prompt
+	t.action = action
+	t.position = pos
+	add_child(t)
+	# 终端外观：底座 + 屏幕 + 发光
+	add_box_visual(t, Vector3(1.2, 1.4, 0.4), Vector3(0, 0.7, 0), Color(0.16, 0.2, 0.26))
+	add_box_visual(t, Vector3(0.9, 0.6, 0.08), Vector3(0, 1.15, 0.24), color, 1.8)
+	add_box_visual(t, Vector3(0.12, 0.1, 0.12), Vector3(0, 1.5, 0.0), color, 2.0)
+	return t
+
+
+func add_turbine(pos: Vector3, s: float = 1.0) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	add_child(root)
+	add_cylinder_visual(root, 0.28 * s, 7.0 * s, Vector3(0, 3.5 * s, 0), Color(0.86, 0.9, 0.92))
+	add_sphere_visual(root, 0.45 * s, Vector3(0, 7.0 * s, 0), Color(0.3, 0.42, 0.48))
+	for i in 3:
+		var ang: float = TAU * float(i) / 3.0
+		add_box_visual(root, Vector3(0.35 * s, 3.2 * s, 0.08 * s),
+			Vector3(cos(ang) * 1.4 * s, 7.0 * s + sin(ang) * 1.4 * s, 0.35 * s),
+			Color(0.9, 0.95, 0.97), 0.0, Vector3(0, 0, ang - PI * 0.5))
+	add_box_collider(root, Vector3(0.8 * s, 6.0 * s, 0.8 * s), Vector3(0, 3.0 * s, 0), Color(0.86, 0.9, 0.92))
+
+
+func add_solar_panel(pos: Vector3, yaw: float = 0.0) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = yaw
+	add_child(root)
+	add_box_visual(root, Vector3(3.2, 0.14, 2.0), Vector3(0, 1.05, 0), Color(0.1, 0.2, 0.42), 0.25, Vector3(deg_to_rad(-28), 0, 0))
+	add_cylinder_visual(root, 0.09, 1.0, Vector3(-1.2, 0.5, 0), Color(0.4, 0.44, 0.48))
+	add_cylinder_visual(root, 0.09, 1.0, Vector3(1.2, 0.5, 0), Color(0.4, 0.44, 0.48))
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.position = Vector3(0, 1.0, 0)
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(3.2, 1.0, 2.0)
+	cs.shape = box
+	body.add_child(cs)
+	root.add_child(body)
+
+
+# =====================================================================
+# 玩家 / 敌人
+# =====================================================================
+
+func _spawn_player() -> void:
+	var packed: PackedScene = load("res://scenes/player/Player.tscn")
+	player = packed.instantiate()
+	var hint: String = GameState.spawn_hint
+	var pos: Vector3 = spawn_points.get(hint, spawn_points.get("start", Vector3(0, 0.05, 8)))
+	player.position = pos
+	add_child(player)
+
+
+func _enemy_scene(id: String) -> PackedScene:
+	if _enemy_scene_cache.has(id):
+		return _enemy_scene_cache[id]
+	var path := ""
+	match id:
+		"drone":
+			path = "res://scenes/enemies/Drone.tscn"
+		"wisp":
+			path = "res://scenes/enemies/Wisp.tscn"
+		"capacitor_beast":
+			path = "res://scenes/enemies/CapacitorBeast.tscn"
+		"nest_boss":
+			path = "res://scenes/enemies/NestBoss.tscn"
+	if path == "":
+		push_error("未知敌人 id：" + id)
+		return null
+	var packed: PackedScene = load(path)
+	_enemy_scene_cache[id] = packed
+	return packed
+
+
+func _spawn_enemies() -> void:
+	enemy_total = enemy_spawns.size()
+	enemy_dead = 0
+	if cleared:
+		return
+	for s in enemy_spawns:
+		var packed := _enemy_scene(String(s.id))
+		if packed == null:
+			continue
+		var e: EnemyBase = packed.instantiate()
+		e.setup(String(s.id), region_id)
+		e.position = s.pos
+		add_child(e)
+		e.died.connect(_on_enemy_died)
+
+
+func _on_enemy_died(e: Node) -> void:
+	enemy_dead += 1
+	if not cleared and enemy_dead >= enemy_total:
+		_clear_region()
+	if String(e.get("enemy_id")) == "nest_boss":
+		_on_boss_defeated()
+
+
+func _clear_region() -> void:
+	if cleared:
+		return
+	cleared = true
+	GameState.clear_region(region_id)
+	GameState.toast("「%s」已净化" % GameState.region_name(region_id))
+	if player != null and is_instance_valid(player):
+		FloatingText.spawn(self, player.global_position + Vector3(0, 2.6, 0), "区域净化完成", Color(0.45, 0.95, 1.0), 44)

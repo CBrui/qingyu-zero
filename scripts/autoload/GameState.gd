@@ -1,0 +1,366 @@
+extends Node
+## 全局状态单例（Autoload）—— 唯一真相源
+## 技术文档 1.3 / 2.5 / 2.6 / 2.8
+## 约定：所有数值来自 data/*.json；本类只保存运行态与派生属性。
+
+signal stats_changed
+signal hp_changed(hp: float, max_hp: float)
+signal energy_changed(energy: float, max_energy: float)
+signal exp_changed(exp: int, exp_to_next: int, level: int)
+signal level_up(new_level: int)
+signal equipment_changed(equipped_ids: Array)
+signal region_cleared(region_id: String)
+signal player_died
+signal toast_requested(text: String)
+
+const ENEMIES_PATH := "res://data/enemies.json"
+const EQUIPMENT_PATH := "res://data/equipment.json"
+const LEVEL_UP_PATH := "res://data/level_up.json"
+const REGIONS_PATH := "res://data/regions.json"
+
+# ---------- 数据表（只读） ----------
+var enemies_db: Dictionary = {}
+var equipment_db: Dictionary = {}
+var regions_db: Dictionary = {}
+var regions_order: Array = []
+var level_cfg: Dictionary = {}
+
+# ---------- 运行态 ----------
+var level: int = 1
+var exp: int = 0
+var exp_to_next: int = 100
+var base_max_hp: float = 100.0
+var base_attack: float = 10.0
+var base_defense: float = 2.0
+var base_speed: float = 5.0
+var hp: float = 100.0
+var energy: float = 100.0
+var max_energy: float = 100.0
+var equipped: Array = []
+var cleared_regions: Array = []
+var dropped_once: Array = []
+var story_seen: Array = []
+var checkpoint_region: String = "dock"
+var current_region: String = "dock"
+var play_time: float = 0.0
+var game_over: bool = false
+var victory: bool = false
+var ui_blocked: bool = false
+var prompt_text: String = ""
+var spawn_hint: String = "start"
+var skill_cd_remaining: float = 0.0
+var skill_cd_total: float = 0.0
+
+# ---------- 派生属性（基础 + 装备） ----------
+var stat_max_hp: float = 100.0
+var stat_attack: float = 10.0
+var stat_defense: float = 2.0
+var stat_speed: float = 5.0
+var stat_resistances: Dictionary = {}
+var stat_traits: Array = []
+
+var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_load_data()
+	_setup_input_map()
+	reset_new_game()
+
+
+func _process(delta: float) -> void:
+	if not ui_blocked and not game_over and not victory:
+		play_time += delta
+
+
+# =====================================================================
+# 数据加载
+# =====================================================================
+
+func _read_json(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		push_error("缺少数据文件：" + path)
+		return {}
+	var txt := FileAccess.get_file_as_string(path)
+	var parsed: Variant = JSON.parse_string(txt)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_error("JSON 解析失败：" + path)
+		return {}
+	return parsed
+
+
+func _load_data() -> void:
+	enemies_db.clear()
+	equipment_db.clear()
+	regions_db.clear()
+	regions_order.clear()
+
+	for item in _read_json(ENEMIES_PATH).get("enemies", []):
+		enemies_db[String(item.get("id", ""))] = item
+	for item in _read_json(EQUIPMENT_PATH).get("equipment", []):
+		equipment_db[String(item.get("id", ""))] = item
+	var regions_data := _read_json(REGIONS_PATH)
+	for item in regions_data.get("regions", []):
+		var rid := String(item.get("id", ""))
+		regions_db[rid] = item
+		regions_order.append(rid)
+	level_cfg = _read_json(LEVEL_UP_PATH)
+
+
+# =====================================================================
+# 输入映射（技术文档 2.1：move_forward/back/left/right、attack、skill、interact、dodge）
+# =====================================================================
+
+func _setup_input_map() -> void:
+	_add_key_action("move_forward", [KEY_W, KEY_UP])
+	_add_key_action("move_back", [KEY_S, KEY_DOWN])
+	_add_key_action("move_left", [KEY_A, KEY_LEFT])
+	_add_key_action("move_right", [KEY_D, KEY_RIGHT])
+	_add_key_action("attack", [KEY_J])
+	_add_key_action("skill", [KEY_K])
+	_add_key_action("interact", [KEY_E])
+	_add_key_action("dodge", [KEY_SHIFT])
+
+
+func _add_key_action(action: String, keys: Array) -> void:
+	if InputMap.has_action(action):
+		return
+	InputMap.add_action(action, 0.2)
+	for k in keys:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = k
+		InputMap.action_add_event(action, ev)
+
+
+# =====================================================================
+# 新游戏 / 重开
+# =====================================================================
+
+func reset_new_game() -> void:
+	var s: Dictionary = level_cfg.get("starting_stats", {})
+	level = int(s.get("level", 1))
+	exp = int(s.get("exp", 0))
+	base_max_hp = float(s.get("max_hp", 100.0))
+	base_attack = float(s.get("attack", 10.0))
+	base_defense = float(s.get("defense", 2.0))
+	base_speed = float(s.get("speed", 5.0))
+	max_energy = float(s.get("energy", 100.0))
+	energy = max_energy
+
+	equipped.clear()
+	cleared_regions.clear()
+	dropped_once.clear()
+	story_seen.clear()
+	checkpoint_region = "dock"
+	current_region = "dock"
+	play_time = 0.0
+	game_over = false
+	victory = false
+	ui_blocked = false
+	prompt_text = ""
+	spawn_hint = "start"
+	skill_cd_remaining = 0.0
+	skill_cd_total = 0.0
+
+	var curve: Dictionary = level_cfg.get("curve", {})
+	exp_to_next = int(round(float(curve.get("base", 100.0)) * pow(float(curve.get("growth", 1.0)), float(level - 1))))
+	rng.seed = int(level_cfg.get("rng_seed", 20260401))
+
+	_recompute()
+	hp = stat_max_hp
+	_emit_all()
+
+
+func _recompute() -> void:
+	var f: Dictionary = EquipmentSystem.compute_final_stats(
+		{"max_hp": base_max_hp, "attack": base_attack, "defense": base_defense, "speed": base_speed},
+		equipped, equipment_db)
+	stat_max_hp = float(f.get("max_hp", base_max_hp))
+	stat_attack = float(f.get("attack", base_attack))
+	stat_defense = float(f.get("defense", base_defense))
+	stat_speed = float(f.get("speed", base_speed))
+	stat_resistances = f.get("resistances", {})
+	stat_traits = f.get("traits", [])
+	if hp > stat_max_hp:
+		hp = stat_max_hp
+
+
+func _emit_all() -> void:
+	stats_changed.emit()
+	hp_changed.emit(hp, stat_max_hp)
+	energy_changed.emit(energy, max_energy)
+	exp_changed.emit(exp, exp_to_next, level)
+	equipment_changed.emit(equipped)
+
+
+# =====================================================================
+# 成长 / 装备
+# =====================================================================
+
+func add_exp(amount: int) -> void:
+	if amount <= 0:
+		return
+	exp += amount
+	var cap: int = int(level_cfg.get("level_cap", 99))
+	var per_level: Dictionary = level_cfg.get("per_level", {})
+	var curve: Dictionary = level_cfg.get("curve", {})
+	var leveled := false
+	while exp >= exp_to_next and level < cap:
+		exp -= exp_to_next
+		level += 1
+		leveled = true
+		base_max_hp += float(per_level.get("max_hp", 0.0))
+		base_attack += float(per_level.get("attack", 0.0))
+		base_defense += float(per_level.get("defense", 0.0))
+		base_speed += float(per_level.get("speed", 0.0))
+		exp_to_next = int(round(float(curve.get("base", 100.0)) * pow(float(curve.get("growth", 1.0)), float(level - 1))))
+		_recompute()
+		if bool(level_cfg.get("heal_on_level_up", true)):
+			hp = stat_max_hp
+			energy = max_energy
+		level_up.emit(level)
+	if leveled:
+		_emit_all()
+	else:
+		exp_changed.emit(exp, exp_to_next, level)
+
+
+func equip(item_id: String) -> bool:
+	if not equipment_db.has(item_id):
+		return false
+	if equipped.has(item_id):
+		return false
+	equipped.append(item_id)
+	_recompute()
+	equipment_changed.emit(equipped)
+	stats_changed.emit()
+	hp_changed.emit(hp, stat_max_hp)
+	return true
+
+
+func has_trait(trait_name: String) -> bool:
+	return stat_traits.has(trait_name)
+
+
+func equipment_name(item_id: String) -> String:
+	return String(equipment_db.get(item_id, {}).get("name", item_id))
+
+
+# =====================================================================
+# 生命 / 能量
+# =====================================================================
+
+func damage_player(amount: int) -> void:
+	if amount <= 0 or game_over or victory:
+		return
+	if hp <= 0.0:
+		return
+	hp = max(0.0, hp - float(amount))
+	hp_changed.emit(hp, stat_max_hp)
+	if hp <= 0.0:
+		player_died.emit()
+
+
+func heal_full() -> void:
+	hp = stat_max_hp
+	energy = max_energy
+	hp_changed.emit(hp, stat_max_hp)
+	energy_changed.emit(energy, max_energy)
+
+
+func consume_energy(amount: float) -> bool:
+	if energy < amount:
+		return false
+	energy -= amount
+	energy_changed.emit(energy, max_energy)
+	return true
+
+
+func regen_energy(amount: float) -> void:
+	if amount <= 0.0 or energy >= max_energy:
+		return
+	energy = min(max_energy, energy + amount)
+	energy_changed.emit(energy, max_energy)
+
+
+# =====================================================================
+# 区域进度
+# =====================================================================
+
+func clear_region(region_id: String) -> void:
+	if region_id == "" or cleared_regions.has(region_id):
+		return
+	cleared_regions.append(region_id)
+	region_cleared.emit(region_id)
+
+
+func is_region_cleared(region_id: String) -> bool:
+	return cleared_regions.has(region_id)
+
+
+func is_region_unlocked(region_id: String) -> bool:
+	return LevelSystem.is_unlocked(region_id, cleared_regions, regions_db)
+
+
+func region_name(region_id: String) -> String:
+	return String(regions_db.get(region_id, {}).get("name", region_id))
+
+
+func mark_story(story_id: String) -> void:
+	if not story_seen.has(story_id):
+		story_seen.append(story_id)
+
+
+func has_story(story_id: String) -> bool:
+	return story_seen.has(story_id)
+
+
+# =====================================================================
+# 存档点 / 失败重试
+# =====================================================================
+
+func save_checkpoint(region_id: String) -> void:
+	checkpoint_region = region_id
+	SaveSystem.save_state(to_save_dict())
+
+
+func retry_from_checkpoint() -> void:
+	game_over = false
+	ui_blocked = false
+	hp = stat_max_hp
+	energy = max_energy
+	_emit_all()
+
+
+func to_save_dict() -> Dictionary:
+	return {
+		"level": level,
+		"exp": exp,
+		"exp_to_next": exp_to_next,
+		"base_max_hp": base_max_hp,
+		"base_attack": base_attack,
+		"base_defense": base_defense,
+		"base_speed": base_speed,
+		"hp": hp,
+		"energy": energy,
+		"equipped": equipped.duplicate(),
+		"cleared_regions": cleared_regions.duplicate(),
+		"dropped_once": dropped_once.duplicate(),
+		"story_seen": story_seen.duplicate(),
+		"checkpoint_region": checkpoint_region,
+		"current_region": current_region,
+		"play_time": play_time,
+	}
+
+
+# =====================================================================
+# 便捷方法
+# =====================================================================
+
+func toast(text: String) -> void:
+	toast_requested.emit(text)
+
+
+func combat_cfg() -> Dictionary:
+	return level_cfg.get("combat", {})

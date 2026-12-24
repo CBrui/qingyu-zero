@@ -12,6 +12,44 @@
 
 ---
 
+## 初版原型（可玩）
+
+> 状态：**灰盒可玩原型**（2026-12-24）。全流程可通：码头 → 光伏阵列 → 风电坡地 → 储能站核心 → 岛心 Boss → 归零结局。
+
+- 引擎 Godot 4.8（Forward+），不依赖外部美术资源：角色 / 怪物 / 场景全部用基础几何体 + 发光材质搭灰盒，配色遵循「污染 vs 净化」（青蓝净化区 / 暗红锈橙污染区 / 金色可拾取）。
+- 数据驱动：怪物、装备、升级、区域全部读 `data/*.json`，改数值不用动代码。
+- 自动化测试 68 项全过：伤害公式、升级曲线、装备加成、区域解锁、掉落、关卡生成、Hitbox 命中、区域净化与门解锁、芯片拾取、死亡重试、信标传送、Boss 三节点破盾、结局。
+
+**运行**
+
+```bash
+# 用编辑器打开（或 Godot 4.8 导入工程后按 F5）
+godot --path .
+
+# 无头自动化测试（68 项）
+godot --headless --path . res://tests/TestRunner.tscn
+```
+
+**操作**：`W A S D` 移动 · `Shift` 冲刺（耗能）· `J` 普通攻击 · `K` 净化脉冲（30 能量，范围伤害）· `E` 交互 / 翻页。
+
+**初版对照技术文档**
+
+| 技术文档 | 初版实现 | 说明 |
+| --- | --- | --- |
+| 1.2 工程结构 | `scenes/` + `scripts/` 同构 | 场景为「根节点 + 脚本」，几何体由脚本构建（待美术替换） |
+| 2.1 玩家与相机 | `scripts/player/PlayerController.gd` | 俯视相机 + lerp 跟随；WASD 相对相机朝向；Shift 冲刺耗能冷却 |
+| 2.2 战斗 | `scripts/combat/DamageCalculator.gd` · `Hitbox.gd` | Area3D 判定 + 0.4s 无敌帧 + 技能冷却；伤害公式为纯函数，可单测 |
+| 2.3 三怪 AI | `Drone.gd` / `Wisp.gd` / `CapacitorBeast.gd` | 状态机巡逻追击 / 保持距离投射物 / 红圈预警蓄力重击 |
+| 2.4 Boss 破盾 | `NestBoss.gd` + `EnergyNode.gd` | SHIELDED → EXPOSED → PHASE_RESET → DEFEATED；66% / 33% 重新护盾 |
+| 2.5 升级 | `GameState.add_exp()` | 曲线与增量读 `level_up.json`，升级回满 |
+| 2.6 装备 | `scripts/systems/EquipmentSystem.gd` | 3 件装备加成 / 抗性 / 特性（电弧 AOE、冲刺冷却 −30%） |
+| 2.7 关卡连接 | `RegionGate.gd` / `Beacon.gd` | 前置区域净化后自动开门；信标菜单传送已净化区域 |
+| 2.8 存档重试 | `scripts/systems/SaveSystem.gd` | 存档点写 `user://save.json`；死亡保留等级装备、仅重置当前区怪 |
+| 2.9 UI / 剧情 | `HUD.gd` / `Dialog.gd` / `ResultPanel.gd` | HUD、属性面板高亮、伤害飘字、盖娅日志、结局与通关统计 |
+| 五、测试 | `tests/TestRunner.gd` | T1–T7 对应项已覆盖，记录见 `tests/测试记录.md` |
+
+> 初版偏差：`Main.tscn` 作为常驻容器切换区域子场景（场景仍是独立 `.tscn`，`GameState` 仍为唯一真相源），替代技术文档 2.7 的 `change_scene_to_file`；输入映射已写入 `project.godot`，可用 `tools/setup_input_map.gd` 重新生成。
+
 ## 仓库导航
 
 | 我想…… | 去哪里 |
@@ -40,6 +78,7 @@
 ```
 qingyu-zero/
 ├── README.md                     # 你在这里
+├── project.godot                 # 工程配置：输入映射 / Autoload / 渲染后端
 ├── docs/
 │   ├── 青屿归零_创意设计文档.docx     # 创意设计（故事 / 流程 / 美术）
 │   ├── 青屿归零_技术实现文档.docx     # 技术实现（结构 / 系统 / 数值 / 测试）
@@ -49,25 +88,37 @@ qingyu-zero/
 ├── team/
 │   ├── roles.yaml                   # ★ 角色分工配置（唯一真相源）
 │   └── roster.yaml                  # 成员名单（填 GitHub 用户名）
-├── .github/
-│   ├── CODEOWNERS                   # 路径 → 评审人（PR 自动 @ 对应角色）
-│   ├── labels.yml                   # 标签目录（role: / type: / status: / priority:）
-│   ├── PULL_REQUEST_TEMPLATE.md     # PR 自检清单
-│   ├── ISSUE_TEMPLATE/              # 五个角色各一套 issue 表单 + config.yml
-│   └── workflows/validate.yml       # 配置校验 CI
+├── .github/                         # CODEOWNERS / labels / 五套角色 issue 表单 / PR 模板 / CI
 ├── data/                            # 策划的数值配置（程序只读）
 │   ├── enemies.json                 # 三怪 + Boss
 │   ├── equipment.json               # 3 件装备
 │   ├── level_up.json                # 升级曲线 / 每级增量 / 初始属性 / 战斗基础参数
 │   └── regions.json                 # 五区 + 两条支线的解锁与编成
-├── scenes/                          # player / enemies / levels / props / ui
-├── scripts/                         # autoload / player / combat / enemies / systems / ui
-├── assets/                          # models / textures / audio / ui / vfx
+├── scenes/
+│   ├── Main.tscn                    # 主场景：区域容器 + 全局 UI
+│   ├── player/Player.tscn           # 玩家「青鸾-07」
+│   ├── enemies/                     # Drone / Wisp / CapacitorBeast / NestBoss
+│   ├── levels/                      # Dock / SolarArray / WindSlope / StorageCore / NestBoss
+│   ├── props/                       # Chip / Equipment / Beacon / RegionGate
+│   └── ui/                          # HUD / Dialog / ResultPanel / BeaconMenu
+├── scripts/
+│   ├── autoload/GameState.gd        # 全局状态单例（唯一真相源）
+│   ├── player/PlayerController.gd
+│   ├── combat/                      # DamageCalculator / Hitbox / Hurtbox / SkillCooldown
+│   ├── enemies/                     # EnemyBase / Drone / Wisp / CapacitorBeast / NestBoss / EnergyNode / Projectile
+│   ├── systems/                     # Main / LevelBase / EquipmentSystem / DropSystem / SaveSystem / LevelSystem / Interactable / FloatingText
+│   │   └── levels/                  # 五个区域的布局脚本
+│   ├── props/                       # Chip / Equipment / Beacon / RegionGate
+│   └── ui/                          # HUD / Dialog / ResultPanel / BeaconMenu
+├── assets/                          # models / textures / audio / vfx（灰盒占位）+ ui/default_font.tres
 │   └── 资源清单.md                   # 资产来源、作者、许可证登记
 ├── tests/
-│   └── 测试记录.md                   # T1–T7 + 边界用例执行记录
+│   ├── 测试记录.md                   # T1–T7 + 边界用例执行记录
+│   ├── TestRunner.tscn / .gd        # 无头自动化测试（68 项）
+│   └── Capture.tscn / .gd           # 开发用截图脚本
 └── tools/
-    └── validate_config.py           # 校验 data/*.json 与分工配置
+    ├── validate_config.py           # 校验 data/*.json 与分工配置
+    └── setup_input_map.gd           # 生成 project.godot 输入映射
 ```
 
 ## 配置文件速查
@@ -102,14 +153,17 @@ qingyu-zero/
 ```bash
 git clone https://github.com/CBrui/qingyu-zero.git
 cd qingyu-zero
-python tools/validate_config.py        # 校验数值表与分工配置（只用标准库）
+
+python tools/validate_config.py                 # 校验数值表与分工配置（只用标准库）
+godot --path .                                  # 运行初版原型（Godot 4.8）
+godot --headless --path . res://tests/TestRunner.tscn   # 无头自动化测试（68 项）
 ```
 
 1. 读一遍 `docs/` 里的两份文档，再打开 [`team/roles.yaml`](team/roles.yaml) 找到自己的角色。
 2. 按角色的交付物（`deliverables`）认领任务，用对应角色模板提 issue。
 3. 从 `main` 切分支开发，PR 合并前不直接推 `main`。
 
-> 引擎：Godot 4.8（Windows）。工程文件 `project.godot` 由主程在 M1 创建；在此之前 `scenes/`、`scripts/` 为空目录占位。
+> 引擎：Godot 4.8（Windows，Forward+）。`project.godot` 已就绪：输入映射、Autoload `GameState`、默认中文字体都在里面。
 
 ## 里程碑
 
