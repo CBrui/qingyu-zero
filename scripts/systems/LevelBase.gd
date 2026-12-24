@@ -22,6 +22,11 @@ var pickups_taken: int = 0
 var power_node: PowerNode = null
 var needs_node: bool = true
 var cleared: bool = false
+var island_terrain: Node3D = null
+var island_collision: StaticBody3D = null
+var collider_stats: Dictionary = {}
+var sea: MeshInstance3D = null
+var ground_body: StaticBody3D = null
 var _enemy_scene_cache: Dictionary = {}
 
 
@@ -30,6 +35,7 @@ func _ready() -> void:
 	cleared = GameState.is_region_cleared(region_id)
 	_build_environment()
 	_build_island_terrain()
+	_build_island_collision()
 	_build_layout()
 	_spawn_player()
 	_spawn_enemies()
@@ -65,16 +71,38 @@ func _on_boss_defeated() -> void:
 # =====================================================================
 
 func _build_environment() -> void:
+	var sky_col := _sky_color()
+	var fog_col := _fog_color()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = _sky_color()
+	# 天空：程序化天空（天顶 = 区域主色、地平线 = 雾色），比纯色背景更有层次
+	# 地平线 / 雾色：区域雾色压暗（FILMIC 色调映射会把中间调提亮，压暗后天空与远海才是深色）
+	var horizon: Color = fog_col.darkened(0.66)
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = sky_col.lightened(0.06)
+	sky_mat.sky_horizon_color = horizon
+	sky_mat.sky_curve = 0.12
+	sky_mat.ground_horizon_color = horizon.darkened(0.12)
+	sky_mat.ground_bottom_color = sky_col
+	sky_mat.ground_curve = 0.08
+	sky_mat.sun_angle_max = 18.0
+	sky_mat.sun_curve = 0.12
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.62, 0.76, 0.86)
-	env.ambient_light_energy = 0.6
+	env.ambient_light_energy = 0.55
 	env.fog_enabled = true
-	env.fog_light_color = _fog_color()
-	env.fog_density = 0.006
+	env.fog_light_color = horizon
+	env.fog_density = 0.004
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	# 泛光：发光道具 / 能量场 / 信标有柔光（SSAO 实测会把天空整体提亮、冲淡区域配色，不启用）
+	env.glow_enabled = true
+	env.glow_intensity = 0.35
+	env.glow_strength = 0.9
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.1
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -85,8 +113,9 @@ func _build_environment() -> void:
 	sun.shadow_enabled = true
 	add_child(sun)
 
-	# 地面
+	# 地面碰撞（看不见的平地：玩家 / 敌人行走面，地形与海面只做视觉）
 	var ground := StaticBody3D.new()
+	ground.name = "Ground"
 	ground.collision_layer = 1
 	ground.collision_mask = 0
 	var cs := CollisionShape3D.new()
@@ -95,21 +124,62 @@ func _build_environment() -> void:
 	cs.shape = box
 	cs.position = Vector3(0, -0.5, 0)
 	ground.add_child(cs)
-	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(ARENA * 2.0, 1.0, ARENA * 2.0)
-	mesh.material = make_material(_ground_color())
-	mi.mesh = mesh
-	# 视觉地面略微下沉，让地形模型（陆地表面在 y≈0）盖在它上面，避免与地面共面闪烁
-	mi.position = Vector3(0, -0.85, 0)
-	ground.add_child(mi)
+	# 没有地形模型时（兜底）才画一块平地
+	if not ResourceLoader.exists(_terrain_path()):
+		var mi := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(ARENA * 2.0, 1.0, ARENA * 2.0)
+		mesh.material = make_material(_ground_color())
+		mi.mesh = mesh
+		mi.position = Vector3(0, -0.85, 0)
+		ground.add_child(mi)
 	add_child(ground)
+	ground_body = ground
 
-	# 四周围墙
+	# 海面（动态海水着色器）
+	_build_sea()
+
+	# 四周围墙（看不见，兜底用：地形边缘还有岸线围墙，见 _build_island_collision）
 	_add_wall(Vector3(ARENA * 2.0, 6.0, 1.0), Vector3(0, 3.0, -ARENA))
 	_add_wall(Vector3(ARENA * 2.0, 6.0, 1.0), Vector3(0, 3.0, ARENA))
 	_add_wall(Vector3(1.0, 6.0, ARENA * 2.0), Vector3(-ARENA, 3.0, 0))
 	_add_wall(Vector3(1.0, 6.0, ARENA * 2.0), Vector3(ARENA, 3.0, 0))
+
+
+# =====================================================================
+# 海面
+# =====================================================================
+
+const SEA_Y := -0.32
+const SEA_SIZE := 260.0
+const SEA_SHADER := "res://assets/shaders/water.gdshader"
+
+
+func _build_sea() -> void:
+	var water := MeshInstance3D.new()
+	water.name = "Sea"
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(SEA_SIZE, SEA_SIZE)
+	water.mesh = plane
+	water.material_override = make_sea_material()
+	water.position = Vector3(0, SEA_Y, 0)
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(water)
+	sea = water
+
+
+func make_sea_material() -> ShaderMaterial:
+	## 按区域配色生成海水材质：深水 = 地面色压暗，浅水 = 雾色混地面色，高光 = 雾色提亮
+	var mat := ShaderMaterial.new()
+	mat.shader = load(SEA_SHADER)
+	# 以「深海蓝」为基底，混入区域配色（污染的区偏红 / 偏紫，但整体仍然读作海水）
+	var deep: Color = _ground_color().darkened(0.68).lerp(Color(0.02, 0.07, 0.11), 0.5)
+	var shallow: Color = _fog_color().darkened(0.62).lerp(_ground_color(), 0.3).lerp(Color(0.06, 0.2, 0.26), 0.4)
+	mat.set_shader_parameter("deep_color", Vector3(deep.r, deep.g, deep.b))
+	mat.set_shader_parameter("shallow_color", Vector3(shallow.r, shallow.g, shallow.b))
+	var glint: Color = _fog_color().lightened(0.45).lerp(Color(0.75, 0.9, 1.0), 0.5)
+	mat.set_shader_parameter("glint_color", Vector3(glint.r, glint.g, glint.b))
+	return mat
 
 
 # =====================================================================
@@ -142,15 +212,19 @@ func _terrain_meta(rid: String) -> Dictionary:
 	return _terrain_meta_cache.get(rid, {})
 
 
+func _terrain_path() -> String:
+	return "%s%s.glb" % [ISLAND_TERRAIN_DIR, region_id]
+
+
 func _build_island_terrain() -> void:
 	## 把本区对应的岛屿地形模型放进场景（元数据见 regions_meta.json，由 tools/island_meta.py 计算）：
 	##   · scale：全岛统一缩放（同一座岛同一比例，建筑与角色比例一致）；
 	##   · center_x / center_z：陆地包围盒中心 → 对到场地中央；
 	##   · ground_y：陆地面高度（模型单位）→ 贴到 y=0，与玩家的平地碰撞平面一致。
-	## 陆地只占场地的一部分时（码头 / 光伏 / 风电），四周露出的平地就是海面。
-	## 地形只做视觉（无碰撞），玩家仍走原来的平地碰撞。
+	## 地形参与投影（建筑有阴影）；模型自带的平铺水面换成动态海水材质（storage_core 等）。
+	## 地形碰撞不在这里做，由 _build_island_collision() 读 colliders.json 生成。
 	var info := _terrain_meta(region_id)
-	var path: String = "%s%s.glb" % [ISLAND_TERRAIN_DIR, region_id]
+	var path := _terrain_path()
 	if info.is_empty() or not ResourceLoader.exists(path):
 		return
 	var packed := load(path) as PackedScene
@@ -167,10 +241,93 @@ func _build_island_terrain() -> void:
 		-float(info.get("center_z", 0.0)) * s
 	)
 	add_child(terrain)
-	# 地形面数较多，关闭它的投影，避免阴影贴图开销
+	island_terrain = terrain
+	# 地形投影开启（建筑 / 山体投下阴影）；自带的平铺水面换成动态海水材质
+	var water_names: Array = _collision_data(region_id).get("water_materials", [])
+	var sea_mat: Material = null
+	if not water_names.is_empty():
+		# 与海面共用同一个海水材质实例（_build_sea 先于本函数执行）
+		sea_mat = sea.material_override if sea != null else make_sea_material()
 	for mi in terrain.find_children("*", "MeshInstance3D", true, false):
-		if mi is GeometryInstance3D:
-			(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var gmi := mi as GeometryInstance3D
+		gmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if sea_mat == null:
+			continue
+		var mesh := (mi as MeshInstance3D).mesh
+		if mesh == null:
+			continue
+		for si in mesh.get_surface_count():
+			var mat := mesh.surface_get_material(si)
+			if mat != null and water_names.has(mat.resource_name):
+				(mi as MeshInstance3D).set_surface_override_material(si, sea_mat)
+
+
+# =====================================================================
+# 地形碰撞（由 tools/island_collision.py 从区域 GLB 栅格化生成）
+# =====================================================================
+
+const ISLAND_COLLISION_FILE := "res://assets/models/island/regions/colliders.json"
+
+static var _collision_data_cache: Dictionary = {}
+static var _collision_meta_cache: Dictionary = {}
+
+
+func _load_collision_file() -> void:
+	if not _collision_data_cache.is_empty():
+		return
+	var f := FileAccess.open(ISLAND_COLLISION_FILE, FileAccess.READ)
+	if f == null:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	if parsed is Dictionary:
+		_collision_data_cache = parsed.get("regions", {})
+		_collision_meta_cache = parsed.get("meta", {})
+
+
+func _collision_data(rid: String) -> Dictionary:
+	_load_collision_file()
+	return _collision_data_cache.get(rid, {})
+
+
+func _add_collision_box(body: StaticBody3D, pos: Vector3, size: Vector3) -> void:
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cs.shape = box
+	cs.position = pos
+	body.add_child(cs)
+
+
+func _build_island_collision() -> void:
+	## 地形碰撞体积（世界坐标，地面 y=0）：
+	##   · obstacles —— 建筑 / 平台 / 太阳能板 / 岩石 / 陡坡：轴对齐盒，高度取该处最高点；
+	##   · shore     —— 陆地边缘一圈矮墙，挡住玩家 / 敌人走进海里。
+	## 碰撞层 1（世界），玩家 mask 1|4、敌人 mask 1|2|4 都会撞上。
+	var data := _collision_data(region_id)
+	if data.is_empty():
+		return
+	var body := StaticBody3D.new()
+	body.name = "IslandCollision"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	add_child(body)
+	island_collision = body
+	var n_obs := 0
+	for o in data.get("obstacles", []):
+		var h: float = float(o[4])
+		_add_collision_box(body, Vector3(float(o[0]), h * 0.5, float(o[1])), Vector3(float(o[2]), h, float(o[3])))
+		n_obs += 1
+	var shore_h: float = float(_collision_meta().get("shore_height", 3.0))
+	var n_shore := 0
+	for b in data.get("shore", []):
+		_add_collision_box(body, Vector3(float(b[0]), shore_h * 0.5, float(b[1])), Vector3(float(b[2]), shore_h, float(b[3])))
+		n_shore += 1
+	collider_stats = {"obstacles": n_obs, "shore": n_shore}
+
+
+func _collision_meta() -> Dictionary:
+	_load_collision_file()
+	return _collision_meta_cache
 
 
 func _add_wall(size: Vector3, pos: Vector3) -> StaticBody3D:
@@ -281,10 +438,15 @@ func add_gate(target: String, pos: Vector3, gap: float = 8.0) -> void:
 	gate.setup(target, Vector3(gap, 5.4, 0.9))
 	gate.position = pos
 	add_child(gate)
-	# 门两侧的墙，保证只能从门通过
-	var wall_w: float = ARENA - gap * 0.5
-	for side in [-1.0, 1.0]:
-		_add_wall(Vector3(wall_w, 6.0, 1.0), Vector3(side * (gap * 0.5 + wall_w * 0.5), 3.0, pos.z))
+	# 门两侧的墙：从门洞边缘一直补到场地边界（按门的位置算，门不在 x=0 时也能对齐）
+	var left_end: float = pos.x - gap * 0.5
+	var right_start: float = pos.x + gap * 0.5
+	if left_end > -ARENA:
+		var lw: float = left_end + ARENA
+		_add_wall(Vector3(lw, 6.0, 1.0), Vector3(-ARENA + lw * 0.5, 3.0, pos.z))
+	if right_start < ARENA:
+		var rw: float = ARENA - right_start
+		_add_wall(Vector3(rw, 6.0, 1.0), Vector3(right_start + rw * 0.5, 3.0, pos.z))
 
 
 func add_beacon(rid: String, pos: Vector3, checkpoint: bool = false) -> void:

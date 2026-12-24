@@ -25,8 +25,8 @@ func _build_layout() -> void:
 	add_spawn("checkpoint", Vector3(8, 0.05, 9.0))
 
 	# 怪物：怪③ 过载电容兽 ×2
-	add_enemy_spawn("capacitor_beast", Vector3(-10, 0.0, 2.0))
-	add_enemy_spawn("capacitor_beast", Vector3(10, 0.0, -8.0))
+	add_enemy_spawn("capacitor_beast", Vector3(-10, 0.0, -2.0))
+	add_enemy_spawn("capacitor_beast", Vector3(10, 0.0, -7.0))
 
 	# 装备③ 储能推进靴 / 武器③ 过载电矛（站区北侧）
 	add_equipment_pickup("storage_boots", Vector3(0, 0, -16.0), "storage_core")

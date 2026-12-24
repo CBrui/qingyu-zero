@@ -70,6 +70,58 @@ func _find_buttons(root_node: Node) -> Array:
 	return out
 
 
+func _rect_overlap(pos: Vector3, rects: Array, margin: float = 0.3) -> bool:
+	for r in rects:
+		var dx: float = max(abs(pos.x - r[0]) - r[2] * 0.5, 0.0)
+		var dz: float = max(abs(pos.z - r[1]) - r[3] * 0.5, 0.0)
+		if dx * dx + dz * dz < margin * margin:
+			return true
+	return false
+
+
+func _collision_rects(level: Node) -> Array:
+	var rects: Array = []
+	if level.island_collision == null:
+		return rects
+	for c in level.island_collision.get_children():
+		if c is CollisionShape3D and c.shape is BoxShape3D:
+			var cs := c as CollisionShape3D
+			var size: Vector3 = (cs.shape as BoxShape3D).size
+			rects.append([cs.position.x, cs.position.z, size.x, size.z])
+	return rects
+
+
+func _points_clear(level: Node) -> Array:
+	## 检查本关玩法点位（出生点 / 怪物 / 能源节点 / 交互物 / 装备 / 区域门）是否被地形障碍盒压住
+	var conflicts: Array = []
+	var rects: Array = _collision_rects(level)
+	var pts: Array = []
+	for k in level.spawn_points:
+		pts.append(["spawn:" + str(k), level.spawn_points[k]])
+	for e in level.enemy_spawns:
+		pts.append(["enemy:" + str(e["id"]), e["pos"]])
+	if level.power_node != null:
+		pts.append(["power_node", level.power_node.global_position])
+	for nd in get_tree().get_nodes_in_group("interactables"):
+		if level.is_ancestor_of(nd):
+			pts.append([String(nd.name), (nd as Node3D).global_position])
+	for c in level.get_children():
+		if c is EquipmentPickup:
+			pts.append(["pickup:" + String(c.get("item_id")), (c as Node3D).global_position])
+	for pt in pts:
+		if _rect_overlap(pt[1], rects):
+			conflicts.append("%s@(%.1f,%.1f)" % [pt[0], pt[1].x, pt[1].z])
+		elif abs(pt[1].x) > 23.3 or abs(pt[1].z) > 23.3:
+			# 场地边界墙在 ±24（内侧 23.5）：点位超出就变成走不到的「死点」
+			conflicts.append("out-of-arena %s@(%.1f,%.1f)" % [pt[0], pt[1].x, pt[1].z])
+	for g in get_tree().get_nodes_in_group("gates"):
+		if level.is_ancestor_of(g):
+			var gp: Vector3 = (g as Node3D).global_position
+			if _rect_overlap(gp, rects, 0.0):
+				conflicts.append("gate@(%.1f,%.1f)" % [gp.x, gp.z])
+	return conflicts
+
+
 func _check(cond: bool, name: String, detail: String = "") -> void:
 	if cond:
 		passed += 1
@@ -86,6 +138,11 @@ func _approx(a: float, b: float, eps: float = 0.001) -> bool:
 func _frames(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
+
+
+func _physics_frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
 
 
 func _key_event(code: int, pressed: bool) -> InputEventKey:
@@ -556,6 +613,50 @@ func _test_integration() -> void:
 	_check(_approx(player.skill_radius, 6.5), "净化脉冲范围 ×1.5（6.5m）", str(player.skill_radius))
 	_check(_main.current_level.power_node != null and _approx(_main.current_level.power_node.radius, 4.0), "能源节点交互半径 ×1.5（4.0m）", str(_main.current_level.power_node.radius))
 
+	print("\n== 集成：地形碰撞（建筑 / 岸线）与场景细节 ==")
+	var dock_lvl: Node = _main.current_level
+	_check(dock_lvl.island_collision != null and dock_lvl.island_collision.name == "IslandCollision", "码头生成地形碰撞体 IslandCollision")
+	var obs_n: int = int(dock_lvl.collider_stats.get("obstacles", 0))
+	var shore_n: int = int(dock_lvl.collider_stats.get("shore", 0))
+	_check(obs_n == 19 and shore_n == 43, "码头障碍 19 个 / 岸线 43 段（来自 colliders.json）", "%d / %d" % [obs_n, shore_n])
+	_check(dock_lvl.island_collision != null and dock_lvl.island_collision.get_child_count() == obs_n + shore_n, "碰撞体数量与数据一致", str(dock_lvl.island_collision.get_child_count()) if dock_lvl.island_collision != null else "none")
+	_check(dock_lvl.island_terrain != null, "码头加载了岛屿地形模型")
+	_check(dock_lvl.sea != null and dock_lvl.sea.material_override is ShaderMaterial, "海面使用动态海水着色器（water.gdshader）")
+	var sky_ok: bool = false
+	for c in dock_lvl.get_children():
+		if c is WorldEnvironment and c.environment != null and c.environment.sky != null and c.environment.background_mode == Environment.BG_SKY:
+			sky_ok = true
+	_check(sky_ok, "环境使用程序化天空（按区域配色的天顶 / 地平线）")
+	_check(_points_clear(dock_lvl).is_empty(), "码头玩法点位均不在障碍盒内", str(_points_clear(dock_lvl)))
+	# 玩家向东撞码头大厅（障碍 x 6..16, z -3..3）→ 停在墙外
+	player.global_position = Vector3(3.5, 0.05, 0.0)
+	player.velocity = Vector3.ZERO
+	await _physics_frames(3)
+	Input.action_press("move_right")
+	await _physics_frames(45)
+	Input.action_release("move_right")
+	await _physics_frames(4)
+	_check(player.global_position.x > 5.0 and player.global_position.x < 5.75, "玩家被码头大厅挡住，不能穿墙", "x=%.2f" % player.global_position.x)
+	# 玩家向南走向海（陆地南缘 z=10）→ 被岸线围墙挡住
+	player.global_position = Vector3(0, 0.05, 7.0)
+	player.velocity = Vector3.ZERO
+	await _physics_frames(3)
+	Input.action_press("move_back")
+	await _physics_frames(60)
+	Input.action_release("move_back")
+	await _physics_frames(4)
+	_check(player.global_position.z > 8.2 and player.global_position.z < 9.3, "玩家被岸线围墙挡住，不会走进海里", "z=%.2f" % player.global_position.z)
+	# 开阔地行走不受阻挡
+	player.global_position = Vector3(-10, 0.05, 0.0)
+	player.velocity = Vector3.ZERO
+	await _physics_frames(3)
+	var ox: float = player.global_position.x
+	Input.action_press("move_right")
+	await _physics_frames(40)
+	Input.action_release("move_right")
+	await _physics_frames(3)
+	_check(player.global_position.x - ox > 2.0, "开阔地行走不受阻挡", "dx=%.2f" % (player.global_position.x - ox))
+
 	print("\n== 集成：进入下一关的三项条件（码头：能源节点） ==")
 	var dock_level: Node = _main.current_level
 	_check(dock_level.get("power_node") != null, "码头生成能源节点")
@@ -573,6 +674,10 @@ func _test_integration() -> void:
 			solar_gate = g
 	await _frames(4)
 	_check(solar_gate != null and bool(solar_gate.get("opened")), "码头净化后区域门开启")
+	if solar_gate != null:
+		_check(solar_gate.get_node_or_null("EnergyField") != null, "区域门有能量场节点（EnergyField）")
+		_check(solar_gate.get("_mat") is ShaderMaterial, "区域门能量场用着色器材质（扫描光带）")
+		_check(not (solar_gate.get_node("EnergyField") as Node3D).visible and solar_gate.get("_shape").disabled, "开启后能量场收起、碰撞体关闭")
 
 	# 模拟真实流程：绝缘护甲尚未获得（要在光伏阵列支线拾取）
 	GameState.equipped.erase("insulated_armor")
@@ -641,6 +746,8 @@ func _test_integration() -> void:
 	_check(_main.hud.obj_pickups.text.begins_with("√") and _main.hud.obj_ready.visible, "目标面板：装备 √ 且提示前往区域门", _main.hud.obj_pickups.text)
 	await _frames(4)
 	_check(wind_gate != null and bool(wind_gate.get("opened")), "三项齐备后区域门自动开启")
+	_check(_points_clear(level).is_empty(), "光伏阵列玩法点位均不在障碍盒内", str(_points_clear(level)))
+	_check(int(level.collider_stats.get("obstacles", 0)) == 25 and int(level.collider_stats.get("shore", 0)) == 45, "光伏阵列障碍 25 / 岸线 45", str(level.collider_stats))
 
 	# 芯片拾取 → 经验
 	var exp_before: int = GameState.exp
@@ -672,6 +779,8 @@ func _test_integration() -> void:
 	await _main.go_to_region("wind_slope", "start")
 	await _frames(6)
 	_check(get_tree().get_nodes_in_group("enemies").size() == 3, "风电坡地生成 3 只污染浮游体", str(get_tree().get_nodes_in_group("enemies").size()))
+	_check(_points_clear(_main.current_level).is_empty(), "风电坡地玩法点位均不在障碍盒内", str(_points_clear(_main.current_level)))
+	_check(int(_main.current_level.collider_stats.get("obstacles", 0)) == 13 and int(_main.current_level.collider_stats.get("shore", 0)) == 31, "风电坡地障碍 13 / 岸线 31", str(_main.current_level.collider_stats))
 	GameState.save_checkpoint("wind_slope")
 	player = _main.current_level.player
 	GameState.hp = 1.0
@@ -694,6 +803,25 @@ func _test_integration() -> void:
 	_check(String(_main.current_level.get("region_id")) == "dock", "信标传送回码头")
 	_check(GameState.equipped.has("insulated_armor") and _approx(GameState.stat_defense, 8.0), "传送后装备与属性不丢失")
 
+	print("\n== 集成：储能站核心（地形碰撞 / 模型水面材质替换） ==")
+	await _main.go_to_region("storage_core", "start")
+	await _frames(6)
+	var sc: Node = _main.current_level
+	_check(int(sc.collider_stats.get("obstacles", 0)) == 60 and int(sc.collider_stats.get("shore", 0)) == 38, "储能站核心障碍 60 / 岸线 38", str(sc.collider_stats))
+	_check(sc.island_collision != null and sc.island_collision.get_child_count() == 98, "储能站核心碰撞体 98 个", str(sc.island_collision.get_child_count()) if sc.island_collision != null else "none")
+	_check(_points_clear(sc).is_empty(), "储能站核心玩法点位均不在障碍盒内", str(_points_clear(sc)))
+	var sc_sea_mat: Material = sc.sea.material_override
+	var overridden: int = 0
+	for mi in sc.island_terrain.find_children("*", "MeshInstance3D", true, false):
+		var mesh: Mesh = (mi as MeshInstance3D).mesh
+		if mesh == null:
+			continue
+		for si in mesh.get_surface_count():
+			var om: Material = (mi as MeshInstance3D).get_surface_override_material(si)
+			if om != null and om == sc_sea_mat:
+				overridden += 1
+	_check(overridden >= 1, "模型自带的平铺水面换成动态海水材质", str(overridden))
+
 	print("\n== 集成：岛心 Boss / 三节点破盾（T4） ==")
 	await _main.go_to_region("nest", "start")
 	await _frames(6)
@@ -703,6 +831,8 @@ func _test_integration() -> void:
 		if String(e.get("enemy_id")) == "nest_boss":
 			boss = e
 	_check(boss != null, "岛心生成 Boss 污染母巢")
+	_check(_points_clear(_main.current_level).is_empty(), "岛心玩法点位均不在障碍盒内", str(_points_clear(_main.current_level)))
+	_check(int(_main.current_level.collider_stats.get("obstacles", 0)) == 41 and int(_main.current_level.collider_stats.get("shore", 0)) == 47, "岛心障碍 41 / 岸线 47", str(_main.current_level.collider_stats))
 	_check(boss != null and String(boss.state) == "SHIELDED" and boss.nodes.size() == 3, "Boss 初始为过载护盾 + 3 个泄能节点")
 	var bhp: float = boss.hp
 	_reset_sfx_counts()

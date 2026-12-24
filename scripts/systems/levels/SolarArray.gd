@@ -31,10 +31,10 @@ func _build_layout() -> void:
 	add_enemy_spawn("drone", Vector3(18, 0.0, 2.0))
 
 	# 支线 · 维修通道（绝缘护甲，东块远端）
-	add_equipment_pickup("insulated_armor", Vector3(24, 0, 10), "maintenance_tunnel")
+	add_equipment_pickup("insulated_armor", Vector3(22, 0, 9), "maintenance_tunnel")
 
 	# 能源节点（光伏阵列的清洁能源节点）
-	add_power_node(Vector3(16.0, 0, -2.0))
+	add_power_node(Vector3(19.0, 0, -2.0))
 
 	# 通往风电坡地（西北陆缘）
-	add_gate("wind_slope", Vector3(-12.0, 0, -10.0))
+	add_gate("wind_slope", Vector3(-14.0, 0, -9.0))

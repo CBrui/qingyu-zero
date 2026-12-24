@@ -29,7 +29,7 @@ func _build_layout() -> void:
 	add_beacon("nest", Vector3(-2, 0, 14.0), false)
 
 	# Boss：污染母巢（3 个泄能节点由 Boss 自己生成）
-	add_enemy_spawn("nest_boss", Vector3(0, 0, -2.0))
+	add_enemy_spawn("nest_boss", Vector3(0, 0, -4.0))
 
 
 func _on_boss_defeated() -> void:

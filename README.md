@@ -18,13 +18,15 @@
 
 - 引擎 Godot 4.8（Forward+）：**玩家机甲「青鸾-07」已换成真机模型** `assets/models/player/humanoid_mecha.glb`（9.5 万面 / 24 材质，原始 2.5m，按 `PLAYER_HEIGHT=2.7m` 换算局部缩放 0.72、转 180° 对齐前方 -Z，右手挂程序化武器；模型缺失时自动退回灰盒胶囊）；怪物 / 道具仍用基础几何体 + 发光材质搭灰盒；5 个关卡的场景地形是**按地形切分的真实岛屿模型**（`assets/models/island/regions/`），配色遵循「污染 vs 净化」（青蓝净化区 / 暗红锈橙污染区 / 金色可拾取）。
 - 大地图地形：整座岛屿模型按地形切成 5 个区域（码头 / 光伏 / 风电 / 储能 / 岛心），每关由 `LevelBase._build_island_terrain()` 自动加载本区那一片。**全岛统一缩放 0.09566**（同一座岛同一比例，建筑与 1.8m 的机甲比例一致）：陆地世界尺寸码头 48×22m、光伏 63×30m、风电 72×29m、储能 69×65m、岛心 48×48m，基本铺满 48m 场地，场地四周是海面；陆地中心对到场地中央，陆地面（`regions_meta.json` 的 `ground_y`）对齐到 y=0，与玩家平地碰撞面一致；各关出生点、怪物、装备、能源节点、区域门坐标都按陆地占据图实测摆放（不压建筑、不落海）。场地边界只保留碰撞（不画灰墙，避免横切岛屿）。工具：`tools/slice_island.py`（切区）+ `tools/island_meta.py`（算陆地包围盒 / 统一缩放 / ground_y）。原始 881MB 整岛模型不入库，只入库切好的 5 个区域 GLB，约 87MB。
+- **地形碰撞体积**：地形模型本身只做视觉，碰撞由 `tools/island_collision.py` 从区域 GLB 栅格化生成 `assets/models/island/regions/colliders.json`，`LevelBase._build_island_collision()` 读它生成 `IslandCollision`（碰撞层 1）：**障碍盒**（建筑 / 平台 / 太阳能板 / 岩石 / 陡坡，1m 网格合并成轴对齐矩形，高度取该处最高点；码头 19 / 光伏 25 / 风电 13 / 储能 60 / 岛心 41 个）＋ **岸线围墙**（陆地边缘一圈 0.8m 厚、3m 高的隐形墙，挡住玩家 / 敌人走进海里；码头 43 / 光伏 45 / 风电 31 / 储能 38 / 岛心 47 段）。玩家 / 敌人都会被建筑挡住、不能穿墙；碰撞层约定不变（1 世界 / 2 玩家 / 4 敌人 / 8 受击盒）。
+- **场景细节**：程序化天空（天顶 = 区域主色、地平线 = 压暗的雾色）＋ 动态海面（`assets/shaders/water.gdshader`：程序化波浪法线、深浅渐变、波峰闪光，颜色按区域配色；`storage_core` 模型自带的平铺水面也换成同一材质）；地形开启投影（建筑 / 山体投下阴影）；泛光（发光道具 / 能量场 / 信标柔光）；区域门改成「两侧金属立柱 + 半透明能量场」（`gate_field.gdshader` 扫描光带：锁定橙红、开启收起并转青色，`add_gate` 的两侧墙按门位置对齐到场地边界）。
 - 数据驱动：怪物、装备、升级、区域全部读 `data/*.json`，改数值不用动代码。
 - 武器系统：4 把武器（标准电能工具 / 脉冲电刃 / 过载电矛 / 净化重锤），`1`–`4` 选槽位、`Q` 快速切换；HUD 右侧「当前装备」面板实时显示武器 / 盔甲 / 靴子属性，底部武器栏高亮当前槽位。
 - 所有敌人（3 种普通怪 + Boss + 3 个泄能节点）头顶均有跟随相机朝向的血条，受伤即时缩短，死亡自动隐藏。
 - **人物与道具比例**：地图模型按全岛统一缩放后，机甲 / 敌人 / 道具同步 **×1.5**（玩家 `BODY_SCALE`、敌人 `MODEL_SCALE`）：机甲（真机模型）高 2.7m、无人机 / 浮游体约 2.3m、电容兽约 2.9m、Boss 约 5m；信标 / 能源节点 / 终端 / 拾取物 / 区域门（8.0×5.4m）同比例放大。碰撞模型同步调整：玩家胶囊 0.675×2.55、无人机碰撞 0.6×1.8 / 受击盒 1.275、Boss 受击盒 4.35、泄能节点受击盒 1.875；交互半径 4.0m、区域门触发 3.0m、净化脉冲 6.5m、冲刺 5.5m、敌人侦测 / 攻击 / 重砸 / 污染波范围按比例放大（见 `data/enemies.json`、`data/level_up.json`）。所有点位按放大后的占地重新核对：不压建筑、不悬空。
 - **音效与 BGM（全量版）**：`addons/qingyu_audio` 场景感知音频包（Kenney CC0）——7 个音效包 35 个逻辑音效 / 106 个变体 + 8 首 BGM，`AudioManager` 按真实度加权随机挑变体并避免连续重复；`AudioAutoWire` 自动接线按钮点击音；按区域切 explore / combat / boss，主区域净化后切回 explore，死亡切 gameover，结局切 contaminated；已接线事件：武器挥击（按武器变调）、命中材质（金属 / 软质 / 重击 / 护盾）、玩家受击、冲刺推进器、无人机电击、浮游体射击、电容兽蓄力低吼与重砸、Boss 污染波 / 召唤 / 护盾命中 / 破碎 / 重置、净化脉冲、升级 / 拾取装备 / 重启节点、芯片 / 区域门、脚步循环。
 - **进入下一关的三项条件**：重启能源节点（`PowerNode`，按 E）＋ 击败所有怪物 ＋ 拾取所有装备，三项齐备才算净化本区、区域门才开启；左侧「区域目标」面板实时打勾并显示进度（`×/√ 重启能源节点`、`击败所有怪物 1/3`、`拾取所有装备 0/1`）。
-- 自动化测试 196 项全过：伤害公式、升级曲线、装备与武器加成、武器切换、HUD 实时属性、区域解锁、掉落、关卡生成、人物碰撞、体型与碰撞模型（玩家胶囊 / 敌人碰撞与受击盒 / 交互半径 ×1.5）、通行三条件与区域目标面板、重进已净化区不刷怪、Hitbox 命中、区域净化与门解锁、芯片拾取、死亡重试、信标传送、Boss 三节点破盾、敌人头顶血条（含泄能节点）、结局。
+- 自动化测试 219 项全过：伤害公式、升级曲线、装备与武器加成、武器切换、HUD 实时属性、区域解锁、掉落、关卡生成、人物碰撞、体型与碰撞模型（玩家胶囊 / 敌人碰撞与受击盒 / 交互半径 ×1.5）、**地形碰撞**（障碍盒数量 / 玩家被建筑挡住 / 被岸线挡住不落海 / 开阔地畅通 / 五关玩法点位不在障碍盒内且在场地边界内）、**场景细节**（动态海水着色器 / 程序化天空 / 模型水面材质替换 / 区域门能量场开启后收起）、通行三条件与区域目标面板、重进已净化区不刷怪、Hitbox 命中、区域净化与门解锁、芯片拾取、死亡重试、信标传送、Boss 三节点破盾、敌人头顶血条（含泄能节点）、结局。
 
 **运行**
 
@@ -32,7 +34,7 @@
 # 用编辑器打开（或 Godot 4.8 导入工程后按 F5）
 godot --path .
 
-# 无头自动化测试（196 项）
+# 无头自动化测试（219 项）
 godot --headless --path . res://tests/TestRunner.tscn
 ```
 
@@ -49,7 +51,8 @@ godot --headless --path . res://tests/TestRunner.tscn
 | 2.4 Boss 破盾 | `NestBoss.gd` + `EnergyNode.gd` | SHIELDED → EXPOSED → PHASE_RESET → DEFEATED；66% / 33% 重新护盾 |
 | 2.5 升级 | `GameState.add_exp()` | 曲线与增量读 `level_up.json`，升级回满 |
 | 2.6 装备 / 武器 | `EquipmentSystem.gd` · `GameState.select_weapon_slot()` | 护甲 / 靴子常驻加成；4 把可切换武器（攻击加成、攻速、范围、电弧 AOE），武器加成只算当前一把，`1`–`4` / `Q` 切换 |
-| 2.7 关卡连接 | `RegionGate.gd` / `Beacon.gd` / `PowerNode.gd` | 进入下一关需三项齐备（重启能源节点 + 击败所有怪物 + 拾取所有装备），达标后区域门自动开启；信标菜单传送已净化区域 |
+| 2.7 关卡连接 | `RegionGate.gd` / `Beacon.gd` / `PowerNode.gd` | 进入下一关需三项齐备（重启能源节点 + 击败所有怪物 + 拾取所有装备），达标后区域门自动开启；信标菜单传送已净化区域；区域门外观 = 立柱 + 能量场（`gate_field.gdshader`） |
+| 地形 / 场景 | `LevelBase._build_island_terrain()` · `_build_island_collision()` · `_build_sea()` · `tools/island_collision.py` | 区域 GLB 地形 + 生成的障碍 / 岸线碰撞（`colliders.json`）；动态海水、程序化天空、地形投影、泛光；点位全部在陆地、场地边界内且可达 |
 | 2.8 存档重试 | `scripts/systems/SaveSystem.gd` | 存档点写 `user://save.json`；死亡保留等级装备、仅重置当前区怪 |
 | 2.9 UI / 剧情 | `HUD.gd` / `Dialog.gd` / `ResultPanel.gd` | HUD、属性面板高亮、当前装备面板（武器 / 盔甲 / 靴子属性实时刷新）、武器栏、伤害飘字、盖娅日志、结局与通关统计 |
 | 音效 / BGM | `addons/qingyu_audio/scripts/AudioManager.gd` · `AudioAutoWire.gd`（Autoload） | 场景感知全量音效包：35 逻辑音效 / 106 变体（按真实度加权挑变体）+ 8 首 BGM；区域 → explore / combat / boss，死亡 → gameover，结局 → contaminated；`AudioAutoWire` 自动接按钮点击音；其余事件在脚本里 `play_sfx_global` 接线（Kenney CC0） |
@@ -118,15 +121,20 @@ qingyu-zero/
 │   │   └── levels/                  # 五个区域的布局脚本
 │   ├── props/                       # Chip / Equipment / Beacon / RegionGate / PowerNode
 │   └── ui/                          # HUD / Dialog / ResultPanel / BeaconMenu
-├── assets/                          # models/player/humanoid_mecha.glb（玩家真机模型）、models/island/regions（岛屿地形）+ 其余灰盒占位 + ui/default_font.tres
+├── assets/                          # models/player/humanoid_mecha.glb（玩家真机模型）、models/island/regions（岛屿地形 + colliders.json 碰撞数据）
+│   ├── shaders/                     # water.gdshader（动态海面）/ gate_field.gdshader（区域门能量场）
+│   └── 其余灰盒占位 + ui/default_font.tres
 │   └── 资源清单.md                   # 资产来源、作者、许可证登记
 ├── tests/
 │   ├── 测试记录.md                   # T1–T7 + 边界用例执行记录
-│   ├── TestRunner.tscn / .gd        # 无头自动化测试（196 项）
+│   ├── TestRunner.tscn / .gd        # 无头自动化测试（219 项）
 │   └── Capture.tscn / .gd           # 开发用截图脚本
 └── tools/
     ├── validate_config.py           # 校验 data/*.json 与分工配置
-    └── setup_input_map.gd           # 生成 project.godot 输入映射
+    ├── setup_input_map.gd           # 生成 project.godot 输入映射
+    ├── slice_island.py              # 整岛 GLB 按区域切分（生成 regions/*.glb）
+    ├── island_meta.py               # 算陆地包围盒 / 统一缩放 / ground_y
+    └── island_collision.py          # 从区域 GLB 栅格化生成碰撞数据 colliders.json
 ```
 
 ## 配置文件速查
@@ -164,7 +172,7 @@ cd qingyu-zero
 
 python tools/validate_config.py                 # 校验数值表与分工配置（只用标准库）
 godot --path .                                  # 运行初版原型（Godot 4.8）
-godot --headless --path . res://tests/TestRunner.tscn   # 无头自动化测试（196 项）
+godot --headless --path . res://tests/TestRunner.tscn   # 无头自动化测试（219 项）
 ```
 
 1. 读一遍 `docs/` 里的两份文档，再打开 [`team/roles.yaml`](team/roles.yaml) 找到自己的角色。
