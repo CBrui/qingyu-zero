@@ -114,19 +114,26 @@ func _ready() -> void:
 	boots_stats.custom_minimum_size = Vector2(212, 0)
 	ev.add_child(boots_stats)
 
-	# ---- 底部：提示 / 技能 / 武器栏 ----
-	skill_label = _make_label("", 18, Color(0.65, 0.9, 1.0))
-	skill_label.position = Vector2(340, 636)
-	skill_label.size = Vector2(600, 28)
-	skill_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	root.add_child(skill_label)
-
-	prompt_label = _make_label("", 22, Color(1.0, 0.95, 0.7))
-	prompt_label.position = Vector2(240, 598)
-	prompt_label.size = Vector2(800, 36)
-	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# ---- 左侧：交互提示 / 技能提示 / Toast（统一左对齐，紧贴左上状态栏下方） ----
+	prompt_label = _make_label("", 20, Color(1.0, 0.95, 0.7))
+	prompt_label.position = Vector2(22, 162)
+	prompt_label.size = Vector2(620, 34)
+	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	prompt_label.visible = false
 	root.add_child(prompt_label)
+
+	skill_label = _make_label("", 17, Color(0.65, 0.9, 1.0))
+	skill_label.position = Vector2(22, 198)
+	skill_label.size = Vector2(620, 26)
+	skill_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	root.add_child(skill_label)
+
+	toast_label = _make_label("", 24, Color(0.6, 0.95, 1.0))
+	toast_label.position = Vector2(22, 232)
+	toast_label.size = Vector2(680, 36)
+	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	toast_label.modulate.a = 0.0
+	root.add_child(toast_label)
 
 	weapon_bar = HBoxContainer.new()
 	weapon_bar.position = Vector2(240, 676)
@@ -136,13 +143,6 @@ func _ready() -> void:
 	weapon_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(weapon_bar)
 	_rebuild_weapon_bar()
-
-	toast_label = _make_label("", 28, Color(0.6, 0.95, 1.0))
-	toast_label.position = Vector2(190, 86)
-	toast_label.size = Vector2(900, 40)
-	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	toast_label.modulate.a = 0.0
-	root.add_child(toast_label)
 
 	# ---- 信号 ----
 	GameState.hp_changed.connect(_on_hp_changed)

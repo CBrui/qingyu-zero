@@ -21,7 +21,11 @@ func _ready() -> void:
 	GameState.equip("pulse_blade")
 	GameState.equip("purify_hammer")
 	GameState.select_weapon_slot(2)
-	await _wait(20)
+	# 走到信标旁触发交互提示，并弹一条 Toast，检查左侧提示区排版
+	var p: Node3D = _main.current_level.player
+	p.global_position = Vector3(-4.6, 0.05, 5.8)
+	GameState.toast("「码头登陆区」已净化")
+	await _wait(24)
 	await _shot("05_weapons")
 	await _main.go_to_region("solar_array", "start")
 	await _wait(45)
