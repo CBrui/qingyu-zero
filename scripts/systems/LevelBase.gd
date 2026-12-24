@@ -29,6 +29,7 @@ func _ready() -> void:
 	region = GameState.regions_db.get(region_id, {})
 	cleared = GameState.is_region_cleared(region_id)
 	_build_environment()
+	_build_island_terrain()
 	_build_layout()
 	_spawn_player()
 	_spawn_enemies()
@@ -99,7 +100,8 @@ func _build_environment() -> void:
 	mesh.size = Vector3(ARENA * 2.0, 1.0, ARENA * 2.0)
 	mesh.material = make_material(_ground_color())
 	mi.mesh = mesh
-	mi.position = Vector3(0, -0.5, 0)
+	# 视觉地面略微下沉，让地形模型（陆地表面在 y≈0）盖在它上面，避免与地面共面闪烁
+	mi.position = Vector3(0, -0.85, 0)
 	ground.add_child(mi)
 	add_child(ground)
 
@@ -108,6 +110,54 @@ func _build_environment() -> void:
 	_add_wall(Vector3(ARENA * 2.0, 6.0, 1.0), Vector3(0, 3.0, ARENA))
 	_add_wall(Vector3(1.0, 6.0, ARENA * 2.0), Vector3(-ARENA, 3.0, 0))
 	_add_wall(Vector3(1.0, 6.0, ARENA * 2.0), Vector3(ARENA, 3.0, 0))
+
+
+# =====================================================================
+# 大地图地形（整座岛按地形切成 5 个区域，见 tools/slice_island.py）
+# =====================================================================
+
+const ISLAND_TERRAIN_DIR := "res://assets/models/island/regions/"
+const ISLAND_TERRAIN_META := "res://assets/models/island/regions/regions_meta.json"
+
+static var _terrain_meta_cache: Dictionary = {}
+
+
+func _terrain_meta(rid: String) -> Dictionary:
+	if _terrain_meta_cache.is_empty():
+		var f := FileAccess.open(ISLAND_TERRAIN_META, FileAccess.READ)
+		if f != null:
+			var parsed = JSON.parse_string(f.get_as_text())
+			if parsed is Dictionary:
+				_terrain_meta_cache = parsed.get("regions", {})
+	return _terrain_meta_cache.get(rid, {})
+
+
+func _build_island_terrain() -> void:
+	## 把本区对应的岛屿地形模型放进场景：
+	## 按 regions_meta.json 里的 scale 缩放、把区域中心移到场地中央、
+	## 把陆地表面（y_median）对齐到 y=0，与玩家的平地碰撞平面一致。
+	## 地形只做视觉（无碰撞），玩家仍走原来的平地碰撞。
+	var info := _terrain_meta(region_id)
+	var path: String = "%s%s.glb" % [ISLAND_TERRAIN_DIR, region_id]
+	if info.is_empty() or not ResourceLoader.exists(path):
+		return
+	var packed := load(path) as PackedScene
+	if packed == null:
+		return
+	var terrain := packed.instantiate() as Node3D
+	terrain.name = "IslandTerrain"
+	var s: float = float(info.get("scale", 0.03))
+	terrain.scale = Vector3(s, s, s)
+	terrain.position = Vector3(
+		-float(info.get("center_x", 0.0)) * s,
+		-float(info.get("y_median", 0.0)) * s,
+		-float(info.get("center_z", 0.0)) * s
+	)
+	add_child(terrain)
+	# 地形面数较多，关闭它的投影，避免阴影贴图开销
+	for mi in terrain.find_children("*", "MeshInstance3D", true, false):
+		if mi is GeometryInstance3D:
+			(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _add_wall(size: Vector3, pos: Vector3) -> StaticBody3D:
