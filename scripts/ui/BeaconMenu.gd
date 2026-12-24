@@ -89,12 +89,11 @@ func open() -> void:
 
 
 func _on_pick(region_id: String) -> void:
-	AudioManager.play_sfx_global("ui_click")
+	# 点击音由 AudioAutoWire 自动接线（BaseButton.pressed → ui_click），这里不再重复播放
 	region_chosen.emit(region_id)
 
 
 func _on_close_pressed() -> void:
-	AudioManager.play_sfx_global("ui_click")
 	close()
 
 

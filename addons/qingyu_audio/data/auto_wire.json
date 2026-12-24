@@ -1,0 +1,428 @@
+{
+  "enabled": true,
+  "auto_scene": true,
+  "auto_ui_click": true,
+  "ui_click_global": true,
+  "auto_footstep": true,
+  "min_interval": 0.05,
+  "note": "自动接线只连接信号，不修改伙伴工程的任何文件。改这里的开关或关键词即可适配，不用改代码。",
+  "project_note": "青屿·归零：玩家移速约 6.5 m/s，远低于 footstep.velocity_threshold=80，自动脚步不会触发；脚步循环由 PlayerController 手动控制（冲刺/死亡/弹窗/切区域会停）。按钮点击音由 auto_ui_click 统一播放，UI 脚本不再手动播 ui_click。",
+  "footstep": {
+    "velocity_threshold": 80.0,
+    "pitch_by_speed": true,
+    "speed_for_max_pitch": 600.0,
+    "sfx_key": "footstep_run",
+    "body_groups": [
+      "player",
+      "Player",
+      "主角",
+      "机甲"
+    ],
+    "body_name_contains": [
+      "player",
+      "character",
+      "hero",
+      "mech",
+      "主角",
+      "机甲",
+      "角色",
+      "玩家"
+    ]
+  },
+  "rules": [
+    {
+      "name": "连发武器",
+      "sfx": "gun_burst",
+      "burst_count": 4,
+      "burst_interval": 0.085,
+      "signals": [
+        "fired",
+        "shot",
+        "shoot",
+        "burst",
+        "body_entered",
+        "area_entered",
+        "finished"
+      ],
+      "node_types": [
+        "Area2D",
+        "Area3D",
+        "GPUParticles2D",
+        "GPUParticles3D",
+        "CPUParticles2D",
+        "CPUParticles3D",
+        "AudioStreamPlayer",
+        "AudioStreamPlayer2D",
+        "AudioStreamPlayer3D"
+      ],
+      "name_contains": [
+        "burst",
+        "auto",
+        "rapid",
+        "machinegun",
+        "minigun",
+        "连发",
+        "机枪",
+        "突突"
+      ],
+      "global": false
+    },
+    {
+      "name": "重炮 / 蓄力",
+      "sfx": "gun_heavy",
+      "signals": [
+        "fired",
+        "shot",
+        "released",
+        "body_entered",
+        "area_entered",
+        "finished"
+      ],
+      "node_types": [
+        "Area2D",
+        "Area3D",
+        "GPUParticles2D",
+        "GPUParticles3D",
+        "CPUParticles2D",
+        "CPUParticles3D",
+        "AudioStreamPlayer",
+        "AudioStreamPlayer2D",
+        "AudioStreamPlayer3D"
+      ],
+      "name_contains": [
+        "cannon",
+        "heavy",
+        "charge",
+        "laser",
+        "重炮",
+        "蓄力",
+        "大招",
+        "激光炮"
+      ],
+      "global": false
+    },
+    {
+      "name": "枪口 / 子弹生成",
+      "sfx": "gun_shot",
+      "signals": [
+        "fired",
+        "shot",
+        "shoot",
+        "body_entered",
+        "area_entered",
+        "finished"
+      ],
+      "node_types": [
+        "Area2D",
+        "Area3D",
+        "GPUParticles2D",
+        "GPUParticles3D",
+        "CPUParticles2D",
+        "CPUParticles3D",
+        "AudioStreamPlayer",
+        "AudioStreamPlayer2D",
+        "AudioStreamPlayer3D"
+      ],
+      "name_contains": [
+        "muzzle",
+        "gun",
+        "rifle",
+        "pistol",
+        "bullet",
+        "shot",
+        "shoot",
+        "枪",
+        "炮",
+        "子弹",
+        "开火",
+        "射击"
+      ],
+      "global": false
+    },
+    {
+      "name": "刀刃命中",
+      "sfx": "blade_hit",
+      "signals": [
+        "body_entered",
+        "area_entered",
+        "hit"
+      ],
+      "node_types": [
+        "Area2D",
+        "Area3D"
+      ],
+      "name_contains": [
+        "bladehit",
+        "swordhit",
+        "slashhit",
+        "meleehit",
+        "刀命中",
+        "斩击命中",
+        "刀刃"
+      ],
+      "global": false
+    },
+    {
+      "name": "挥刀 / 近战出手",
+      "sfx": "blade_swing",
+      "signals": [
+        "swing",
+        "swung",
+        "attacked",
+        "attack",
+        "body_entered",
+        "area_entered",
+        "finished"
+      ],
+      "node_types": [
+        "Area2D",
+        "Area3D",
+        "AnimationPlayer",
+        "AudioStreamPlayer",
+        "AudioStreamPlayer2D",
+        "AudioStreamPlayer3D"
+      ],
+      "name_contains": [
+        "blade",
+        "sword",
+        "knife",
+        "slash",
+        "swing",
+        "melee",
+        "刀",
+        "剑",
+        "挥砍",
+        "近战",
+        "斩"
+      ],
+      "global": false
+    },
+    {
+      "name": "玩家受击",
+      "sfx": "hit_helmet",
+      "signals": [
+        "body_entered",
+        "area_entered",
+        "hit",
+        "damaged",
+        "hurt"
+      ],
+      "node_types": [
+        "Area2D",
+        "Area3D"
+      ],
+      "name_contains": [
+        "playerhurt",
+        "hurtbox",
+        "helmet",
+        "head",
+        "玩家受击",
+        "受伤",
+        "头盔"
+      ],
+      "global": false
+    },
+    {
+      "name": "命中金属（机甲 / 无人机）",
+      "sfx": "hit_metal",
+      "signals": [
+        "body_entered",
+        "area_entered",
+        "hit",
+        "damaged"
+      ],
+      "node_types": [
+        "Area2D",
+        "Area3D"
+      ],
+      "name_contains": [
+        "mech",
+        "drone",
+        "armor",
+        "metal",
+        "机甲",
+        "无人机",
+        "装甲",
+        "金属"
+      ],
+      "global": false
+    },
+    {
+      "name": "命中怪物（软质）",
+      "sfx": "hit_soft",
+      "signals": [
+        "body_entered",
+        "area_entered",
+        "hit",
+        "damaged"
+      ],
+      "node_types": [
+        "Area2D",
+        "Area3D"
+      ],
+      "name_contains": [
+        "monster",
+        "creature",
+        "slime",
+        "flesh",
+        "怪物",
+        "浮游体",
+        "有机"
+      ],
+      "global": false
+    },
+    {
+      "name": "Boss 护盾",
+      "sfx": "boss_shield_hit",
+      "signals": [
+        "body_entered",
+        "area_entered"
+      ],
+      "node_types": [
+        "Area2D",
+        "Area3D"
+      ],
+      "name_contains": [
+        "boss",
+        "shield",
+        "护盾",
+        "母巢",
+        "节点"
+      ],
+      "global": false
+    },
+    {
+      "name": "技能 / 爆炸",
+      "sfx": "skill_purge",
+      "signals": [
+        "body_entered",
+        "area_entered",
+        "finished"
+      ],
+      "node_types": [
+        "Area2D",
+        "Area3D",
+        "GPUParticles2D",
+        "GPUParticles3D",
+        "CPUParticles2D",
+        "CPUParticles3D"
+      ],
+      "name_contains": [
+        "skill",
+        "purge",
+        "pulse",
+        "blast",
+        "boom",
+        "explosion",
+        "技能",
+        "净化",
+        "脉冲",
+        "爆炸"
+      ],
+      "global": false
+    },
+    {
+      "name": "推进器 / 冲刺",
+      "sfx": "thruster",
+      "signals": [
+        "body_entered",
+        "area_entered",
+        "finished",
+        "started"
+      ],
+      "node_types": [
+        "Area2D",
+        "Area3D",
+        "GPUParticles2D",
+        "GPUParticles3D",
+        "CPUParticles2D",
+        "CPUParticles3D"
+      ],
+      "name_contains": [
+        "thruster",
+        "boost",
+        "dash",
+        "jet",
+        "推进",
+        "冲刺",
+        "喷射"
+      ],
+      "global": false
+    },
+    {
+      "name": "怪物嘶吼",
+      "sfx": "creature_roar",
+      "signals": [
+        "body_entered",
+        "area_entered",
+        "finished",
+        "spawned"
+      ],
+      "node_types": [
+        "Area2D",
+        "Area3D",
+        "AudioStreamPlayer",
+        "AudioStreamPlayer2D",
+        "AudioStreamPlayer3D"
+      ],
+      "name_contains": [
+        "roar",
+        "growl",
+        "screech",
+        "嘶吼",
+        "吼叫",
+        "怪物出场"
+      ],
+      "global": false
+    },
+    {
+      "name": "电弧 / 电击",
+      "sfx": "zap",
+      "signals": [
+        "body_entered",
+        "area_entered",
+        "finished"
+      ],
+      "node_types": [
+        "Area2D",
+        "Area3D"
+      ],
+      "name_contains": [
+        "zap",
+        "spark",
+        "shock",
+        "electric",
+        "电弧",
+        "电击",
+        "放电"
+      ],
+      "global": false
+    },
+    {
+      "name": "拾取芯片 / 区域门",
+      "sfx": "pickup_chip",
+      "signals": [
+        "body_entered",
+        "area_entered"
+      ],
+      "node_types": [
+        "Area2D",
+        "Area3D"
+      ],
+      "name_contains": [
+        "chip",
+        "pickup",
+        "exp",
+        "collect",
+        "gate",
+        "door",
+        "芯片",
+        "拾取",
+        "门",
+        "能量"
+      ],
+      "global": false
+    }
+  ],
+  "priority_note": "规则按数组顺序匹配：同一个「节点 + 信号」只归第一条命中的规则，所以越具体的规则要放越前面"
+}

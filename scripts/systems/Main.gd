@@ -151,6 +151,8 @@ func _on_player_died() -> void:
 	_defeat_shown = true
 	GameState.game_over = true
 	GameState.ui_blocked = true
+	# 失败 BGM（全量音效包新增 gameover）
+	AudioManager.play_bgm("gameover", 0.8)
 	result_panel.show_defeat()
 
 
@@ -166,6 +168,7 @@ func _on_quit_pressed() -> void:
 
 func _on_level_up(new_level: int) -> void:
 	GameState.toast("升级！等级 %d —— 生命 / 攻击 / 防御 / 速度提升" % new_level)
+	AudioManager.play_sfx_global("powerup", -3.0)
 
 
 func _on_region_cleared(region_id: String) -> void:

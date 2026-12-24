@@ -7,6 +7,12 @@ extends Node
 var passed: int = 0
 var failed: int = 0
 var _main: Node = null
+var _sfx_counts: Dictionary = {}
+
+
+class DummyTarget extends Node3D:
+	func receive_attack(_value: float, _damage_type: String = "physical") -> void:
+		pass
 
 
 func _ready() -> void:
@@ -20,16 +26,48 @@ func _ready() -> void:
 	_test_weapons()
 	_test_regions()
 	_test_drops()
-	_test_audio()
+	AudioManager.sfx_played.connect(_on_sfx_counted)
+	await _test_audio()
+	await _test_enemy_sfx()
 	await _test_integration()
 	await _test_hp_bar()
 	print("-".repeat(60))
 	print("通过 %d 项，失败 %d 项" % [passed, failed])
 	print("RESULT: " + ("ALL PASS" if failed == 0 else "FAILED"))
 	# 退出前停掉音频并等音频线程释放，避免退出日志里出现 "resources still in use at exit"
-	AudioManager.shutdown()
+	AudioManager.stop_footstep_loop()
+	AudioManager.stop_bgm(0.05)
+	for c in AudioManager.get_children():
+		if c is AudioStreamPlayer:
+			var ap: AudioStreamPlayer = c
+			ap.stop()
+			ap.stream = null
+			ap.queue_free()
 	await get_tree().create_timer(0.3).timeout
 	get_tree().quit(1 if failed > 0 else 0)
+
+
+func _on_sfx_counted(key: String, _code: String, _realism: float) -> void:
+	_sfx_counts[key] = int(_sfx_counts.get(key, 0)) + 1
+
+
+func _reset_sfx_counts() -> void:
+	_sfx_counts.clear()
+
+
+func _sfx_count(key: String) -> int:
+	return int(_sfx_counts.get(key, 0))
+
+
+func _find_buttons(root_node: Node) -> Array:
+	var out: Array = []
+	if root_node == null:
+		return out
+	for c in root_node.get_children():
+		if c is BaseButton:
+			out.append(c)
+		out.append_array(_find_buttons(c))
+	return out
 
 
 func _check(cond: bool, name: String, detail: String = "") -> void:
@@ -226,24 +264,135 @@ func _test_drops() -> void:
 # =====================================================================
 
 func _test_audio() -> void:
-	print("\n== 音效包（addons/qingyu_audio · AudioManager） ==")
-	_check(AudioManager.sfx_table.size() == 5, "配置载入 5 个音效", str(AudioManager.sfx_table.size()))
-	_check(AudioManager.bgm_table.size() == 5, "配置载入 5 首 BGM", str(AudioManager.bgm_table.size()))
+	print("\n== 音效包（addons/qingyu_audio · 全量版 35 音效 / 106 变体 / 8 BGM） ==")
+	_check(AudioManager.sfx_table.size() == 35, "配置载入 35 个逻辑音效", str(AudioManager.sfx_table.size()))
+	_check(AudioManager.bgm_table.size() == 8, "配置载入 8 首 BGM", str(AudioManager.bgm_table.size()))
 	_check(AudioManager.scenes_table.size() == 5, "配置载入 5 个音效场景", str(AudioManager.scenes_table.size()))
-	var all_ok := true
+	_check(AudioManager.packs_table.size() == 7, "配置载入 7 个音效包", str(AudioManager.packs_table.size()))
+	var variant_total: int = 0
+	var missing: int = 0
 	for key in AudioManager.sfx_table:
-		var sp: String = AudioManager.sfx_dir + String(AudioManager.sfx_table[key].get("file", ""))
-		if not ResourceLoader.exists(sp):
-			all_ok = false
+		var entry: Dictionary = AudioManager.sfx_table[key]
+		for v in entry.get("variants", []):
+			variant_total += 1
+			if not ResourceLoader.exists(AudioManager.sfx_dir + String((v as Dictionary).get("file", ""))):
+				missing += 1
 	for key in AudioManager.bgm_table:
-		var bp: String = AudioManager.bgm_dir + String(AudioManager.bgm_table[key].get("file", ""))
-		if not ResourceLoader.exists(bp):
-			all_ok = false
-	_check(all_ok, "10 个 WAV 资源全部可加载")
+		if not ResourceLoader.exists(AudioManager.bgm_dir + String(AudioManager.bgm_table[key].get("file", ""))):
+			missing += 1
+	_check(variant_total == 106, "配置 106 个音效变体", str(variant_total))
+	_check(missing == 0, "114 个 WAV 资源全部可加载（106 变体 + 8 BGM）", "missing=%d" % missing)
+	var keys_ok: bool = true
+	for k in ["gun_shot", "gun_burst", "gun_heavy", "gun_energy", "blade_swing", "blade_hit",
+			"hit_heavy", "hit_medium", "hit_metal", "hit_soft", "hit_helmet",
+			"boss_shield_hit", "boss_lowfreq", "boss_rumble", "skill_purge", "thruster", "powerup", "phase_jump",
+			"slime_spit", "zap", "creature_roar", "ui_click", "ui_back", "pickup_chip", "footstep_run"]:
+		if not AudioManager.sfx_table.has(k):
+			keys_ok = false
+	_check(keys_ok, "攻击 / 命中 / Boss / 技能 / 怪物 / 界面 / 脚步音效键齐全")
 	_check(AudioManager.match_scene("NestBossArena") == "boss", "场景名自动匹配：NestBossArena → boss", AudioManager.match_scene("NestBossArena"))
 	_check(AudioManager.match_scene("Dock") == "explore", "场景名自动匹配：Dock → explore", AudioManager.match_scene("Dock"))
-	var p: AudioStreamPlayer = AudioManager.play_sfx_global("ui_click")
-	_check(p != null, "play_sfx_global 可播放音效")
+	# 自适应选音：多次挑选会在多个变体间轮换（不会永远只响同一个文件）
+	var codes: Dictionary = {}
+	for i in 40:
+		var v: Dictionary = AudioManager._pick_variant("hit_metal")
+		codes[String(v.get("code", ""))] = true
+	_check(codes.size() >= 2, "自适应选音在多个变体间轮换（hit_metal）", str(codes.keys()))
+	# 播放接口 + sfx_played 信号
+	_reset_sfx_counts()
+	var p: AudioStreamPlayer = AudioManager.play_sfx_global("hit_metal")
+	_check(p != null and _sfx_count("hit_metal") == 1, "play_sfx_global 播放并上报 sfx_played", str(_sfx_count("hit_metal")))
+	_reset_sfx_counts()
+	AudioManager.play_burst_global("gun_burst", 3, 0.03)
+	await get_tree().create_timer(0.6).timeout
+	_check(_sfx_count("gun_burst") == 3, "连发 play_burst_global 连播 3 发", str(_sfx_count("gun_burst")))
+	# 自动接线（AudioAutoWire）
+	_check(AudioAutoWire != null and bool(AudioAutoWire.cfg.get("enabled", false)), "AudioAutoWire 自动接线已启用")
+	_check(AudioAutoWire.rules.size() == 14, "自动接线规则 14 条", str(AudioAutoWire.rules.size()))
+	var rules_ok: bool = true
+	for r in AudioAutoWire.rules:
+		if not AudioManager.sfx_table.has(String((r as Dictionary).get("sfx", ""))):
+			rules_ok = false
+	_check(rules_ok, "自动接线规则引用的音效都存在")
+	_check(bool(AudioAutoWire.cfg.get("auto_ui_click", false)), "按钮点击音自动接线开启")
+	_check(float(AudioAutoWire.cfg.get("footstep", {}).get("velocity_threshold", 0.0)) > 20.0, "自动脚步阈值 80 远高于玩家移速（6.5 m/s），脚步仍由 PlayerController 手动控制")
+
+
+func _test_enemy_sfx() -> void:
+	print("\n== 音效接线：怪物 / Boss 攻击 ==")
+	var holder := Node3D.new()
+	holder.name = "SfxHolder"
+	get_tree().root.add_child(holder)
+	var dummy := DummyTarget.new()
+	dummy.name = "SfxDummyPlayer"
+	holder.add_child(dummy)
+	dummy.global_position = Vector3(1.5, 0.0, 0.0)
+
+	# 无人机电击（creature 包 zap）
+	var drone: Node = load("res://scenes/enemies/Drone.tscn").instantiate()
+	holder.add_child(drone)
+	drone.setup("drone", "dock")
+	await _frames(1)
+	_reset_sfx_counts()
+	drone._spawn_zap()
+	await _frames(1)
+	_check(_sfx_count("zap") == 1, "无人机电击播放 zap", str(_sfx_count("zap")))
+	drone.queue_free()
+	await _frames(1)
+
+	# 浮游体发射投射物（creature 包 slime_spit）
+	var wisp: Node = load("res://scenes/enemies/Wisp.tscn").instantiate()
+	holder.add_child(wisp)
+	wisp.setup("wisp", "dock")
+	await _frames(1)
+	wisp.player = dummy
+	_reset_sfx_counts()
+	wisp._shoot()
+	await _frames(1)
+	_check(_sfx_count("slime_spit") == 1, "浮游体发射投射物播放 slime_spit", str(_sfx_count("slime_spit")))
+	wisp.queue_free()
+	for c in holder.get_children():
+		if c is Projectile:
+			c.queue_free()
+	await _frames(1)
+
+	# 电容兽：进入蓄力 → 低吼；重砸落地 → hit_heavy
+	var beast: Node = load("res://scenes/enemies/CapacitorBeast.tscn").instantiate()
+	holder.add_child(beast)
+	beast.setup("capacitor_beast", "dock")
+	await _frames(1)
+	beast.player = dummy
+	beast.global_position = Vector3.ZERO
+	_reset_sfx_counts()
+	beast._physics_process(0.016)
+	_check(String(beast.state) == "WINDUP" and _sfx_count("creature_roar") == 1, "电容兽蓄力低吼播放 creature_roar", "state=%s roar=%d" % [String(beast.state), _sfx_count("creature_roar")])
+	beast.windup_left = 0.001
+	beast._physics_process(0.016)
+	await _frames(1)
+	_check(String(beast.state) == "COOLDOWN" and _sfx_count("hit_heavy") == 1, "电容兽重砸落地播放 hit_heavy", "state=%s hit=%d" % [String(beast.state), _sfx_count("hit_heavy")])
+	beast.queue_free()
+	await _frames(1)
+
+	# Boss：污染波 / 召唤 / 破盾
+	var boss: Node = load("res://scenes/enemies/NestBoss.tscn").instantiate()
+	holder.add_child(boss)
+	boss.setup("nest_boss", "nest")
+	await _frames(1)
+	_reset_sfx_counts()
+	boss._start_wave()
+	boss._spawn_wave_fx()
+	await _frames(1)
+	_check(_sfx_count("boss_lowfreq") == 1 and _sfx_count("boss_rumble") == 1, "Boss 污染波：蓄力 boss_lowfreq + 落地 boss_rumble", "low=%d rumble=%d" % [_sfx_count("boss_lowfreq"), _sfx_count("boss_rumble")])
+	_reset_sfx_counts()
+	boss._summon()
+	await _frames(2)
+	_check(_sfx_count("creature_roar") >= 1, "Boss 召唤无人机播放 creature_roar", str(_sfx_count("creature_roar")))
+	_reset_sfx_counts()
+	boss._break_shield()
+	await _frames(1)
+	_check(_sfx_count("boss_shield_hit") == 1 and _sfx_count("boss_rumble") == 1, "Boss 破盾播放 boss_shield_hit + boss_rumble", "hit=%d rumble=%d" % [_sfx_count("boss_shield_hit"), _sfx_count("boss_rumble")])
+	holder.queue_free()
+	await _frames(2)
 
 
 func _test_integration() -> void:
@@ -256,6 +405,19 @@ func _test_integration() -> void:
 	if _main.dialog.visible:
 		_main.dialog.close()
 	await _frames(2)
+
+	# 自动接线：UI 按钮统一由 AudioAutoWire 播 ui_click，业务脚本不再手动播（避免双响）
+	_check(AudioAutoWire._wired.size() >= 3, "AudioAutoWire 自动接入 UI 按钮（≥3 个）", str(AudioAutoWire._wired.size()))
+	var close_btn: Button = null
+	for b in _find_buttons(_main.beacon_menu):
+		if b.text == "关闭":
+			close_btn = b
+	_check(close_btn != null and close_btn.pressed.get_connections().size() == 2, "信标菜单「关闭」按钮：业务回调 + 自动点击音各 1 个连接", str(close_btn.pressed.get_connections().size()) if close_btn != null else "none")
+	_reset_sfx_counts()
+	if close_btn != null:
+		close_btn.pressed.emit()
+	await _frames(2)
+	_check(_sfx_count("ui_click") == 1, "点击按钮只响一次 ui_click（自动接线，无重复）", str(_sfx_count("ui_click")))
 
 	_check(_main.current_level != null, "Main 加载了码头关卡")
 	_check(not GameState.is_region_cleared("dock"), "码头初始未净化（需完成三项通行条件）")
@@ -283,15 +445,25 @@ func _test_integration() -> void:
 	_check(AudioManager._footstep_player == null, "停下后脚步循环停止")
 
 	# T3：无甲 10 → 穿甲 3
+	_reset_sfx_counts()
 	var hp0: float = GameState.hp
 	player.receive_attack(12.0, "electric")
 	_check(_approx(hp0 - GameState.hp, 10.0), "T3 无甲受击 12 → 扣 10", str(hp0 - GameState.hp))
+	_check(_sfx_count("hit_helmet") == 1, "玩家受击播放 hit_helmet", str(_sfx_count("hit_helmet")))
 	GameState.equip("insulated_armor")
 	player.invincible_timer = 0.0
 	var hp1: float = GameState.hp
 	player.receive_attack(12.0, "electric")
 	_check(_approx(hp1 - GameState.hp, 3.0), "T3 穿绝缘护甲后 12 → 扣 3", str(hp1 - GameState.hp))
 	_check(_main.hud.armor_title.text.contains("绝缘护甲") and _main.hud.armor_stats.text.contains("防御 +6") and _main.hud.armor_stats.text.contains("20%"), "盔甲属性实时显示（防御 +6 · 抗电击 −20%）", _main.hud.armor_title.text + " / " + _main.hud.armor_stats.text)
+	# 冲刺音效（skill 包 thruster）
+	_reset_sfx_counts()
+	GameState.energy = GameState.max_energy
+	player.dash_cd = 0.0
+	player._try_dash(Vector3(1, 0, 0))
+	await _frames(2)
+	_check(_sfx_count("thruster") == 1, "冲刺播放 thruster", str(_sfx_count("thruster")))
+	await _frames(24)
 
 	print("\n== 集成：武器切换与实时属性面板 ==")
 	_check(_main.hud.weapon_labels.size() == 4, "HUD 武器栏显示 4 个槽位", str(_main.hud.weapon_labels.size()))
@@ -390,6 +562,7 @@ func _test_integration() -> void:
 	player.visual.rotation.y = 0.0
 	await _frames(3)
 	var dhp: float = drone.hp
+	_reset_sfx_counts()
 	for i in 8:
 		if drone.hp < dhp or drone.dead:
 			break
@@ -397,6 +570,8 @@ func _test_integration() -> void:
 		player._start_attack()
 		await _frames(14)
 	_check(drone.hp < dhp or drone.dead, "玩家普攻命中敌人（Hitbox 判定）", "hp %.0f -> %.0f" % [dhp, drone.hp])
+	_check(_sfx_count("blade_swing") >= 1, "普攻挥击播放 blade_swing", str(_sfx_count("blade_swing")))
+	_check(_sfx_count("hit_metal") >= 1, "命中无人机播放 hit_metal", str(_sfx_count("hit_metal")))
 
 	# 击杀全部 → 只满足条件 2，还不能通行
 	for e in get_tree().get_nodes_in_group("enemies"):
@@ -422,9 +597,11 @@ func _test_integration() -> void:
 		if c is EquipmentPickup and String(c.get("item_id")) == "insulated_armor":
 			armor_pickup = c
 	_check(armor_pickup != null, "光伏阵列存在装备拾取物（绝缘护甲）")
+	_reset_sfx_counts()
 	if armor_pickup != null:
 		armor_pickup.interact(player)
 	await _frames(6)
+	_check(_sfx_count("powerup") == 1, "拾取装备播放 powerup", str(_sfx_count("powerup")))
 	_check(GameState.is_region_cleared("solar_array"), "三项齐备 → 光伏阵列区净化")
 	_check(AudioManager.current_scene_id == "explore", "区域净化后切回探索氛围（explore）", AudioManager.current_scene_id)
 	_check(_main.hud.obj_pickups.text.begins_with("√") and _main.hud.obj_ready.visible, "目标面板：装备 √ 且提示前往区域门", _main.hud.obj_pickups.text)
@@ -440,6 +617,10 @@ func _test_integration() -> void:
 	chip.setup(15)
 	await _frames(40)
 	_check(GameState.level > lv_before or GameState.exp >= exp_before + 15, "拾取能量芯片获得经验", "exp %d -> %d, lv %d -> %d" % [exp_before, GameState.exp, lv_before, GameState.level])
+	_reset_sfx_counts()
+	_main._on_level_up(9)
+	await _frames(2)
+	_check(_sfx_count("powerup") == 1, "升级播放 powerup", str(_sfx_count("powerup")))
 
 	# 重进已净化区域：不再刷怪、已拾取装备不重复刷新
 	await _main.go_to_region("dock", "start")
@@ -464,10 +645,12 @@ func _test_integration() -> void:
 	player.receive_attack(999.0, "physical")
 	await _frames(4)
 	_check(GameState.game_over and _main.result_panel.visible, "生命归零 → 弹出失败面板")
+	_check(AudioManager._current_bgm_key_playing == "gameover", "死亡后切到失败 BGM（gameover）", AudioManager._current_bgm_key_playing)
 	_check(GameState.equipped.has("insulated_armor") and GameState.level >= 1, "死亡后保留等级与装备")
 	_main._on_retry_pressed()
 	await _frames(12)
 	_check(not GameState.game_over and String(_main.current_level.get("region_id")) == "wind_slope", "重试回到最近存档点区域")
+	_check(AudioManager._current_bgm_key_playing == "combat", "重试回到风电坡地后恢复战斗 BGM（combat）", AudioManager._current_bgm_key_playing)
 	_check(_approx(GameState.hp, GameState.stat_max_hp), "复活后生命回满", "%s / %s" % [GameState.hp, GameState.stat_max_hp])
 	_check(get_tree().get_nodes_in_group("enemies").size() == 3, "当前区域怪物重置")
 
@@ -488,12 +671,16 @@ func _test_integration() -> void:
 	_check(boss != null, "岛心生成 Boss 污染母巢")
 	_check(boss != null and String(boss.state) == "SHIELDED" and boss.nodes.size() == 3, "Boss 初始为过载护盾 + 3 个泄能节点")
 	var bhp: float = boss.hp
+	_reset_sfx_counts()
 	boss.take_damage(20)
 	_check(_approx(bhp - boss.hp, 2.0), "T4 护盾开启：20 伤害被减为 2", str(bhp - boss.hp))
+	_check(_sfx_count("boss_shield_hit") == 1, "护盾命中播放 boss_shield_hit", str(_sfx_count("boss_shield_hit")))
+	_reset_sfx_counts()
 	for n in boss.nodes:
 		n.take_damage(999)
 	await _frames(3)
 	_check(String(boss.state) == "EXPOSED" and not boss.shield.visible, "击破 3 个节点 → 护盾破碎进入暴露")
+	_check(_sfx_count("boss_shield_hit") >= 4 and _sfx_count("boss_rumble") >= 1, "节点击破 / 护盾破碎播放 boss_shield_hit + boss_rumble", "hit=%d rumble=%d" % [_sfx_count("boss_shield_hit"), _sfx_count("boss_rumble")])
 	bhp = boss.hp
 	boss.take_damage(20)
 	_check(_approx(bhp - boss.hp, 20.0), "T4 破盾后：20 伤害正常生效", str(bhp - boss.hp))

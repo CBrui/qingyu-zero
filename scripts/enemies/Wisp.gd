@@ -64,6 +64,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _shoot() -> void:
+	AudioManager.play_sfx_global("slime_spit", -3.0, randf_range(0.95, 1.08))
 	var proj := Projectile.new()
 	get_parent().add_child(proj)
 	proj.global_position = global_position + Vector3(0, 1.55, 0) + dir_to_player() * 0.7

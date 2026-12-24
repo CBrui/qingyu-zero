@@ -15,10 +15,15 @@ config/description="碳中和孤岛修复计划 —— 智慧能源专业综合�
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
+[audio]
+
+buses/default_bus_layout="res://addons/qingyu_audio/audio_bus_layout.tres"
+
 [autoload]
 
 GameState="*res://scripts/autoload/GameState.gd"
 AudioManager="*res://addons/qingyu_audio/scripts/AudioManager.gd"
+AudioAutoWire="*res://addons/qingyu_audio/scripts/AudioAutoWire.gd"
 
 [display]
 
@@ -373,7 +378,3 @@ weapon_quick={
 "script": null
 )]
 }
-
-[audio]
-
-buses/default_bus_layout="res://addons/qingyu_audio/audio_bus_layout.tres"

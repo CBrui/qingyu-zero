@@ -75,6 +75,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _spawn_zap() -> void:
+	# 电击音（creature 包 zap）
+	AudioManager.play_sfx_global("zap", -4.0, randf_range(0.95, 1.1))
 	# 电击瞬时光效
 	var zap := _add_box(get_parent(), Vector3(0.1, 0.1, 1.4), Vector3.ZERO, Color(1.0, 0.5, 0.2), 3.0)
 	if player != null:

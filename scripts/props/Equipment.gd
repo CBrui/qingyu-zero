@@ -78,7 +78,8 @@ func interact(_player: Node) -> void:
 	if _taken:
 		return
 	_taken = true
-	AudioManager.play_sfx_global("ui_click")
+	# 装备到手用强化提示音（skill 包 powerup），比通用点击音更有「变强了」的反馈
+	AudioManager.play_sfx_global("powerup", -2.0)
 	if GameState.equip(item_id):
 		var item_def: Dictionary = GameState.equipment_db.get(item_id, {})
 		var is_weapon: bool = String(item_def.get("slot", "")) == "weapon"

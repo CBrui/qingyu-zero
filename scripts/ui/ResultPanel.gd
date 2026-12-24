@@ -110,12 +110,11 @@ func show_victory() -> void:
 
 
 func _on_retry() -> void:
-	AudioManager.play_sfx_global("ui_click")
+	# 点击音由 addons/qingyu_audio 的 AudioAutoWire 自动接入（BaseButton.pressed → ui_click）
 	visible = false
 	retry_pressed.emit()
 
 
 func _on_quit() -> void:
-	AudioManager.play_sfx_global("ui_click")
 	visible = false
 	quit_pressed.emit()

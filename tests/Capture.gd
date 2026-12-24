@@ -42,7 +42,14 @@ func _ready() -> void:
 	await _wait(45)
 	await _shot("04_boss")
 	print("SHOTS_DIR=", ProjectSettings.globalize_path("user://shots"))
-	AudioManager.shutdown()
+	AudioManager.stop_footstep_loop()
+	AudioManager.stop_bgm(0.05)
+	for c in AudioManager.get_children():
+		if c is AudioStreamPlayer:
+			var ap: AudioStreamPlayer = c
+			ap.stop()
+			ap.stream = null
+			ap.queue_free()
 	await get_tree().create_timer(0.3).timeout
 	get_tree().quit()
 

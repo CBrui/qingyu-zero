@@ -158,9 +158,13 @@ func _start_wave() -> void:
 	wave_ring.visible = true
 	wave_ring_mat.albedo_color = Color(0.85, 0.25, 0.75, 0.22)
 	GameState.toast("污染波来袭！离开红圈")
+	# 污染波蓄力（boss 包 boss_lowfreq）
+	AudioManager.play_sfx_global("boss_lowfreq", -3.0)
 
 
 func _spawn_wave_fx() -> void:
+	# 污染波落地（boss 包 boss_rumble）
+	AudioManager.play_sfx_global("boss_rumble", -2.0)
 	var fx := MeshInstance3D.new()
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = wave_radius
@@ -188,6 +192,8 @@ func _summon() -> void:
 			alive_summons += 1
 	if alive_summons >= 4:
 		return
+	# 召唤嘶吼（creature 包 creature_roar）
+	AudioManager.play_sfx_global("creature_roar", -4.0, 1.1)
 	var scene_path := "res://scenes/enemies/Drone.tscn"
 	if summon_enemy == "wisp":
 		scene_path = "res://scenes/enemies/Wisp.tscn"
@@ -244,6 +250,7 @@ func _break_shield() -> void:
 	GameState.toast("护盾破碎！核心暴露，全力输出")
 	FloatingText.spawn(get_parent(), global_position + Vector3(0, 5.8, 0), "护盾破碎！", Color(0.45, 0.95, 1.0), 54)
 	AudioManager.play_sfx_global("boss_shield_hit", 0.0, 0.8)
+	AudioManager.play_sfx_global("boss_rumble", -3.0)
 	shield_broken.emit()
 
 
@@ -260,6 +267,7 @@ func _re_shield() -> void:
 	GameState.toast("污染母巢重新展开护盾！击破 3 个泄能节点")
 	FloatingText.spawn(get_parent(), global_position + Vector3(0, 5.8, 0), "重新展开护盾", Color(1.0, 0.5, 0.45), 44)
 	AudioManager.play_sfx_global("boss_shield_hit", 0.0, 1.15)
+	AudioManager.play_sfx_global("boss_lowfreq", -4.0)
 
 
 func die() -> void:

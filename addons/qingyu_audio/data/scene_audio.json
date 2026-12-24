@@ -3,112 +3,1533 @@
   "engine": "Godot 4.8",
   "format": "WAV / 22050Hz / 16bit / mono / PCM",
   "license": "Kenney CC0（免费商用、免署名）",
-  "source_note": "本表由用户最终挑选的 10 个编号生成，Godot 通过 FileAccess + JSON.parse_string 直接读取",
-  "selected_codes": ["B26", "D01", "D07", "E13", "E17", "F01", "F02", "F03", "F05", "F07"],
+  "source_note": "全量版：03_本地音效试听库 114 个音效全部接入，逻辑音效 → 多变体 + 真实度权重",
   "default_scene": "explore",
-
+  "adaptive": {
+    "enabled": true,
+    "realism_power": 4.0,
+    "avoid_repeat": true,
+    "note": "播放时按 realism^power 加权随机选变体：既优先更真实的录音，又不会永远只响同一个文件"
+  },
   "packs": {
     "movement": {
       "name": "移动 / 脚步包",
-      "desc": "快走小跑连续循环，替代单步采样",
-      "sfx": ["footstep_run"]
+      "desc": "五种地面脚步 + 六个连续行走循环",
+      "sfx": [
+        "footstep_concrete",
+        "footstep_grass",
+        "footstep_metal",
+        "footstep_boot",
+        "footstep_wood",
+        "footstep_loop_metal",
+        "footstep_loop_concrete",
+        "footstep_loop_grass",
+        "footstep_loop_wood",
+        "footstep_loop_heavy",
+        "footstep_run"
+      ]
+    },
+    "attack": {
+      "name": "攻击 / 武器包",
+      "desc": "枪声（单发 / 连发 / 重炮 / 电子）与刀（挥砍 / 命中）",
+      "sfx": [
+        "gun_shot",
+        "gun_burst",
+        "gun_heavy",
+        "gun_energy",
+        "blade_swing",
+        "blade_hit"
+      ]
+    },
+    "impact": {
+      "name": "命中 / 受伤包",
+      "desc": "肉搏、金属、软质、头盔受击",
+      "sfx": [
+        "hit_heavy",
+        "hit_medium",
+        "hit_metal",
+        "hit_soft",
+        "hit_helmet"
+      ]
     },
     "boss": {
-      "name": "Boss / 护盾包",
-      "desc": "力场护盾命中与破碎",
-      "sfx": ["boss_shield_hit"]
+      "name": "Boss 包",
+      "desc": "力场护盾、低频巨响、蓄力震动",
+      "sfx": [
+        "boss_shield_hit",
+        "boss_lowfreq",
+        "boss_rumble"
+      ]
     },
     "skill": {
       "name": "技能 / 爆炸包",
-      "desc": "净化脉冲、技能冲击",
-      "sfx": ["skill_purge"]
+      "desc": "净化脉冲、推进器、充能、跃迁",
+      "sfx": [
+        "skill_purge",
+        "thruster",
+        "powerup",
+        "phase_jump"
+      ]
+    },
+    "creature": {
+      "name": "怪物包",
+      "desc": "粘液喷射、电弧、嘶吼",
+      "sfx": [
+        "slime_spit",
+        "zap",
+        "creature_roar"
+      ]
     },
     "ui": {
       "name": "界面 / 交互包",
-      "desc": "按钮 HUD 点击、芯片拾取与区域门",
-      "sfx": ["ui_click", "pickup_chip"]
+      "desc": "按钮点击、返回、拾取与开门",
+      "sfx": [
+        "ui_click",
+        "ui_back",
+        "pickup_chip"
+      ]
     }
   },
-
   "sfx": {
+    "gun_shot": {
+      "pack": "attack",
+      "usage": "脉冲枪单发射击",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "A02",
+          "file": "A02.wav",
+          "label": "轻型激光枪 2",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.431,
+          "dur": 0.24
+        },
+        {
+          "code": "A03",
+          "file": "A03.wav",
+          "label": "轻型激光枪 3",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.405,
+          "dur": 0.34
+        },
+        {
+          "code": "A04",
+          "file": "A04.wav",
+          "label": "轻型激光枪 4",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.381,
+          "dur": 0.3
+        },
+        {
+          "code": "A05",
+          "file": "A05.wav",
+          "label": "轻型激光枪 5",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.375,
+          "dur": 0.41
+        },
+        {
+          "code": "A01",
+          "file": "A01.wav",
+          "label": "轻型激光枪 1",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.37,
+          "dur": 0.24
+        }
+      ],
+      "file": "A02.wav",
+      "code": "A02",
+      "label": "轻型激光枪 2"
+    },
+    "gun_burst": {
+      "pack": "attack",
+      "usage": "连发突突枪声（配合 play_burst 连发）",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "A08",
+          "file": "A08.wav",
+          "label": "复古激光枪 8",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.402,
+          "dur": 0.26
+        },
+        {
+          "code": "A10",
+          "file": "A10.wav",
+          "label": "复古激光枪 10",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.375,
+          "dur": 0.28
+        },
+        {
+          "code": "A06",
+          "file": "A06.wav",
+          "label": "复古激光枪 6",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.366,
+          "dur": 0.24
+        },
+        {
+          "code": "A07",
+          "file": "A07.wav",
+          "label": "复古激光枪 7",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.364,
+          "dur": 0.24
+        },
+        {
+          "code": "A09",
+          "file": "A09.wav",
+          "label": "复古激光枪 9",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.352,
+          "dur": 0.25
+        }
+      ],
+      "file": "A08.wav",
+      "code": "A08",
+      "label": "复古激光枪 8"
+    },
+    "gun_heavy": {
+      "pack": "attack",
+      "usage": "重型激光炮 / 蓄力大招",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "A15",
+          "file": "A15.wav",
+          "label": "重型激光炮 15",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.481,
+          "dur": 0.69
+        },
+        {
+          "code": "A14",
+          "file": "A14.wav",
+          "label": "重型激光炮 14",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.475,
+          "dur": 0.72
+        },
+        {
+          "code": "A11",
+          "file": "A11.wav",
+          "label": "重型激光炮 11",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.466,
+          "dur": 0.68
+        },
+        {
+          "code": "A13",
+          "file": "A13.wav",
+          "label": "重型激光炮 13",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.436,
+          "dur": 0.74
+        },
+        {
+          "code": "A12",
+          "file": "A12.wav",
+          "label": "重型激光炮 12",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.433,
+          "dur": 0.72
+        }
+      ],
+      "file": "A15.wav",
+      "code": "A15",
+      "label": "重型激光炮 15"
+    },
+    "gun_energy": {
+      "pack": "attack",
+      "usage": "电子激光武器变体",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "A18",
+          "file": "A18.wav",
+          "label": "电子激光 18",
+          "source": "Digital Audio",
+          "realism": 0.439,
+          "dur": 2.18
+        },
+        {
+          "code": "A19",
+          "file": "A19.wav",
+          "label": "电子激光 19",
+          "source": "Digital Audio",
+          "realism": 0.422,
+          "dur": 1.29
+        },
+        {
+          "code": "A20",
+          "file": "A20.wav",
+          "label": "电子激光 20",
+          "source": "Digital Audio",
+          "realism": 0.376,
+          "dur": 1.27
+        },
+        {
+          "code": "A17",
+          "file": "A17.wav",
+          "label": "电子激光 17",
+          "source": "Digital Audio",
+          "realism": 0.37,
+          "dur": 1.89
+        },
+        {
+          "code": "A16",
+          "file": "A16.wav",
+          "label": "电子激光 16",
+          "source": "Digital Audio",
+          "realism": 0.328,
+          "dur": 1.61
+        }
+      ],
+      "file": "A18.wav",
+      "code": "A18",
+      "label": "电子激光 18"
+    },
+    "blade_swing": {
+      "pack": "attack",
+      "usage": "挥刀破风声",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "A21",
+          "file": "A21.wav",
+          "label": "近战挥砍/风声 21",
+          "source": "Foley Sounds",
+          "realism": 0.767,
+          "dur": 0.21
+        },
+        {
+          "code": "A24",
+          "file": "A24.wav",
+          "label": "近战挥砍/风声 24",
+          "source": "Foley Sounds",
+          "realism": 0.696,
+          "dur": 0.38
+        },
+        {
+          "code": "A25",
+          "file": "A25.wav",
+          "label": "近战挥砍/风声 25",
+          "source": "Foley Sounds",
+          "realism": 0.685,
+          "dur": 0.41
+        }
+      ],
+      "file": "A21.wav",
+      "code": "A21",
+      "label": "近战挥砍/风声 21"
+    },
+    "blade_hit": {
+      "pack": "attack",
+      "usage": "刀刃命中金属 / 擦过",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "A22",
+          "file": "A22.wav",
+          "label": "近战挥砍/风声 22",
+          "source": "Foley Sounds",
+          "realism": 0.768,
+          "dur": 0.44
+        },
+        {
+          "code": "A23",
+          "file": "A23.wav",
+          "label": "近战挥砍/风声 23",
+          "source": "Foley Sounds",
+          "realism": 0.718,
+          "dur": 0.75
+        }
+      ],
+      "file": "A22.wav",
+      "code": "A22",
+      "label": "近战挥砍/风声 22"
+    },
+    "footstep_concrete": {
+      "pack": "movement",
+      "usage": "水泥 / 硬地脚步",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "B01",
+          "file": "B01.wav",
+          "label": "水泥/硬地脚步 1",
+          "source": "Impact Sounds",
+          "realism": 0.579,
+          "dur": 0.1
+        },
+        {
+          "code": "B04",
+          "file": "B04.wav",
+          "label": "水泥/硬地脚步 4",
+          "source": "Impact Sounds",
+          "realism": 0.579,
+          "dur": 0.11
+        },
+        {
+          "code": "B02",
+          "file": "B02.wav",
+          "label": "水泥/硬地脚步 2",
+          "source": "Impact Sounds",
+          "realism": 0.547,
+          "dur": 0.1
+        },
+        {
+          "code": "B03",
+          "file": "B03.wav",
+          "label": "水泥/硬地脚步 3",
+          "source": "Impact Sounds",
+          "realism": 0.53,
+          "dur": 0.11
+        },
+        {
+          "code": "B05",
+          "file": "B05.wav",
+          "label": "水泥/硬地脚步 5",
+          "source": "Impact Sounds",
+          "realism": 0.522,
+          "dur": 0.11
+        }
+      ],
+      "file": "B01.wav",
+      "code": "B01",
+      "label": "水泥/硬地脚步 1"
+    },
+    "footstep_grass": {
+      "pack": "movement",
+      "usage": "草地脚步",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "B07",
+          "file": "B07.wav",
+          "label": "草地脚步 7",
+          "source": "Impact Sounds",
+          "realism": 0.664,
+          "dur": 0.67
+        },
+        {
+          "code": "B06",
+          "file": "B06.wav",
+          "label": "草地脚步 6",
+          "source": "Impact Sounds",
+          "realism": 0.663,
+          "dur": 0.77
+        },
+        {
+          "code": "B08",
+          "file": "B08.wav",
+          "label": "草地脚步 8",
+          "source": "Impact Sounds",
+          "realism": 0.663,
+          "dur": 0.69
+        },
+        {
+          "code": "B10",
+          "file": "B10.wav",
+          "label": "草地脚步 10",
+          "source": "Impact Sounds",
+          "realism": 0.663,
+          "dur": 0.59
+        },
+        {
+          "code": "B09",
+          "file": "B09.wav",
+          "label": "草地脚步 9",
+          "source": "Impact Sounds",
+          "realism": 0.662,
+          "dur": 0.67
+        }
+      ],
+      "file": "B07.wav",
+      "code": "B07",
+      "label": "草地脚步 7"
+    },
+    "footstep_metal": {
+      "pack": "movement",
+      "usage": "机甲金属板踏步",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "B13",
+          "file": "B13.wav",
+          "label": "机甲金属板踏步 13",
+          "source": "Foley Sounds",
+          "realism": 0.875,
+          "dur": 0.55
+        },
+        {
+          "code": "B14",
+          "file": "B14.wav",
+          "label": "机甲金属板踏步 14",
+          "source": "Foley Sounds",
+          "realism": 0.815,
+          "dur": 0.5
+        },
+        {
+          "code": "B11",
+          "file": "B11.wav",
+          "label": "机甲金属板踏步 11",
+          "source": "Foley Sounds",
+          "realism": 0.788,
+          "dur": 0.5
+        },
+        {
+          "code": "B12",
+          "file": "B12.wav",
+          "label": "机甲金属板踏步 12",
+          "source": "Foley Sounds",
+          "realism": 0.778,
+          "dur": 0.53
+        }
+      ],
+      "file": "B13.wav",
+      "code": "B13",
+      "label": "机甲金属板踏步 13"
+    },
+    "footstep_boot": {
+      "pack": "movement",
+      "usage": "皮靴 / 护甲脚步",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "B17",
+          "file": "B17.wav",
+          "label": "皮靴/护甲脚步 17",
+          "source": "RPG Audio",
+          "realism": 0.609,
+          "dur": 0.24
+        },
+        {
+          "code": "B16",
+          "file": "B16.wav",
+          "label": "皮靴/护甲脚步 16",
+          "source": "RPG Audio",
+          "realism": 0.586,
+          "dur": 0.27
+        },
+        {
+          "code": "B15",
+          "file": "B15.wav",
+          "label": "皮靴/护甲脚步 15",
+          "source": "RPG Audio",
+          "realism": 0.579,
+          "dur": 0.25
+        }
+      ],
+      "file": "B17.wav",
+      "code": "B17",
+      "label": "皮靴/护甲脚步 17"
+    },
+    "footstep_wood": {
+      "pack": "movement",
+      "usage": "木板 / 栈道脚步",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "B20",
+          "file": "B20.wav",
+          "label": "木板脚步 20",
+          "source": "Impact Sounds",
+          "realism": 0.644,
+          "dur": 0.24
+        },
+        {
+          "code": "B19",
+          "file": "B19.wav",
+          "label": "木板脚步 19",
+          "source": "Impact Sounds",
+          "realism": 0.583,
+          "dur": 0.25
+        },
+        {
+          "code": "B18",
+          "file": "B18.wav",
+          "label": "木板脚步 18",
+          "source": "Impact Sounds",
+          "realism": 0.566,
+          "dur": 0.25
+        }
+      ],
+      "file": "B20.wav",
+      "code": "B20",
+      "label": "木板脚步 20"
+    },
+    "footstep_loop_metal": {
+      "pack": "movement",
+      "usage": "机甲金属地面连续行走（循环）",
+      "loop": true,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "B21",
+          "file": "B21.wav",
+          "label": "机甲金属板行走循环",
+          "source": "Kenney CC0 分层合成",
+          "realism": 0.634,
+          "dur": 4.42
+        }
+      ],
+      "file": "B21.wav",
+      "code": "B21",
+      "label": "机甲金属板行走循环"
+    },
+    "footstep_loop_concrete": {
+      "pack": "movement",
+      "usage": "水泥硬地连续行走（循环）",
+      "loop": true,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "B22",
+          "file": "B22.wav",
+          "label": "水泥硬地行走循环",
+          "source": "Kenney CC0 分层合成",
+          "realism": 0.506,
+          "dur": 4.26
+        }
+      ],
+      "file": "B22.wav",
+      "code": "B22",
+      "label": "水泥硬地行走循环"
+    },
+    "footstep_loop_grass": {
+      "pack": "movement",
+      "usage": "草地连续行走（循环）",
+      "loop": true,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "B23",
+          "file": "B23.wav",
+          "label": "草地行走循环",
+          "source": "Kenney CC0 分层合成",
+          "realism": 0.56,
+          "dur": 4.34
+        }
+      ],
+      "file": "B23.wav",
+      "code": "B23",
+      "label": "草地行走循环"
+    },
+    "footstep_loop_wood": {
+      "pack": "movement",
+      "usage": "木板栈道连续行走（循环）",
+      "loop": true,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "B24",
+          "file": "B24.wav",
+          "label": "木板栈道行走循环",
+          "source": "Kenney CC0 分层合成",
+          "realism": 0.558,
+          "dur": 4.26
+        }
+      ],
+      "file": "B24.wav",
+      "code": "B24",
+      "label": "木板栈道行走循环"
+    },
+    "footstep_loop_heavy": {
+      "pack": "movement",
+      "usage": "沉重机甲慢速行走（循环）",
+      "loop": true,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "B25",
+          "file": "B25.wav",
+          "label": "机甲重步慢走循环",
+          "source": "Kenney CC0 分层合成",
+          "realism": 0.69,
+          "dur": 4.14
+        }
+      ],
+      "file": "B25.wav",
+      "code": "B25",
+      "label": "机甲重步慢走循环"
+    },
     "footstep_run": {
-      "code": "B26", "file": "footstep_run.wav", "pack": "movement",
-      "label": "快走/小跑循环", "usage": "玩家快速移动、小跑（10 步连续循环）",
-      "loop": true, "bus": "SFX"
+      "pack": "movement",
+      "usage": "快走 / 小跑连续循环",
+      "loop": true,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "B26",
+          "file": "B26.wav",
+          "label": "快走/小跑循环",
+          "source": "Kenney CC0 分层合成",
+          "realism": 0.562,
+          "dur": 3.9
+        }
+      ],
+      "file": "B26.wav",
+      "code": "B26",
+      "label": "快走/小跑循环"
+    },
+    "hit_heavy": {
+      "pack": "impact",
+      "usage": "重型肉搏冲击（角色受重伤）",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "C01",
+          "file": "C01.wav",
+          "label": "重型肉搏冲击 1",
+          "source": "Impact Sounds",
+          "realism": 0.582,
+          "dur": 0.65
+        },
+        {
+          "code": "C05",
+          "file": "C05.wav",
+          "label": "重型肉搏冲击 5",
+          "source": "Impact Sounds",
+          "realism": 0.575,
+          "dur": 0.54
+        },
+        {
+          "code": "C02",
+          "file": "C02.wav",
+          "label": "重型肉搏冲击 2",
+          "source": "Impact Sounds",
+          "realism": 0.574,
+          "dur": 0.54
+        },
+        {
+          "code": "C04",
+          "file": "C04.wav",
+          "label": "重型肉搏冲击 4",
+          "source": "Impact Sounds",
+          "realism": 0.573,
+          "dur": 0.47
+        },
+        {
+          "code": "C03",
+          "file": "C03.wav",
+          "label": "重型肉搏冲击 3",
+          "source": "Impact Sounds",
+          "realism": 0.566,
+          "dur": 0.46
+        }
+      ],
+      "file": "C01.wav",
+      "code": "C01",
+      "label": "重型肉搏冲击 1"
+    },
+    "hit_medium": {
+      "pack": "impact",
+      "usage": "中型打击（武器命中敌人）",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "C08",
+          "file": "C08.wav",
+          "label": "中型打击 8",
+          "source": "Impact Sounds",
+          "realism": 0.595,
+          "dur": 0.54
+        },
+        {
+          "code": "C10",
+          "file": "C10.wav",
+          "label": "中型打击 10",
+          "source": "Impact Sounds",
+          "realism": 0.591,
+          "dur": 0.54
+        },
+        {
+          "code": "C09",
+          "file": "C09.wav",
+          "label": "中型打击 9",
+          "source": "Impact Sounds",
+          "realism": 0.588,
+          "dur": 0.46
+        },
+        {
+          "code": "C06",
+          "file": "C06.wav",
+          "label": "中型打击 6",
+          "source": "Impact Sounds",
+          "realism": 0.574,
+          "dur": 0.43
+        },
+        {
+          "code": "C07",
+          "file": "C07.wav",
+          "label": "中型打击 7",
+          "source": "Impact Sounds",
+          "realism": 0.568,
+          "dur": 0.4
+        }
+      ],
+      "file": "C08.wav",
+      "code": "C08",
+      "label": "中型打击 8"
+    },
+    "hit_metal": {
+      "pack": "impact",
+      "usage": "重金属撞击（命中机甲 / 无人机）",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "C13",
+          "file": "C13.wav",
+          "label": "重金属撞击 13",
+          "source": "Impact Sounds",
+          "realism": 0.638,
+          "dur": 0.11
+        },
+        {
+          "code": "C12",
+          "file": "C12.wav",
+          "label": "重金属撞击 12",
+          "source": "Impact Sounds",
+          "realism": 0.602,
+          "dur": 0.36
+        },
+        {
+          "code": "C11",
+          "file": "C11.wav",
+          "label": "重金属撞击 11",
+          "source": "Impact Sounds",
+          "realism": 0.597,
+          "dur": 0.16
+        },
+        {
+          "code": "C14",
+          "file": "C14.wav",
+          "label": "重金属撞击 14",
+          "source": "Impact Sounds",
+          "realism": 0.594,
+          "dur": 0.2
+        },
+        {
+          "code": "C15",
+          "file": "C15.wav",
+          "label": "重金属撞击 15",
+          "source": "Impact Sounds",
+          "realism": 0.57,
+          "dur": 0.13
+        }
+      ],
+      "file": "C13.wav",
+      "code": "C13",
+      "label": "重金属撞击 13"
+    },
+    "hit_soft": {
+      "pack": "impact",
+      "usage": "软质命中（命中有机怪物）",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "C18",
+          "file": "C18.wav",
+          "label": "软质命中 18",
+          "source": "Impact Sounds",
+          "realism": 0.583,
+          "dur": 0.5
+        },
+        {
+          "code": "C17",
+          "file": "C17.wav",
+          "label": "软质命中 17",
+          "source": "Impact Sounds",
+          "realism": 0.58,
+          "dur": 0.57
+        },
+        {
+          "code": "C16",
+          "file": "C16.wav",
+          "label": "软质命中 16",
+          "source": "Impact Sounds",
+          "realism": 0.552,
+          "dur": 0.5
+        }
+      ],
+      "file": "C18.wav",
+      "code": "C18",
+      "label": "软质命中 18"
+    },
+    "hit_helmet": {
+      "pack": "impact",
+      "usage": "头盔受击（玩家挨打）",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "C20",
+          "file": "C20.wav",
+          "label": "头盔受击 20",
+          "source": "Foley Sounds",
+          "realism": 0.739,
+          "dur": 0.29
+        },
+        {
+          "code": "C19",
+          "file": "C19.wav",
+          "label": "头盔受击 19",
+          "source": "Foley Sounds",
+          "realism": 0.721,
+          "dur": 0.4
+        }
+      ],
+      "file": "C20.wav",
+      "code": "C20",
+      "label": "头盔受击 20"
     },
     "boss_shield_hit": {
-      "code": "D01", "file": "boss_shield_hit.wav", "pack": "boss",
-      "label": "力场护盾 1", "usage": "Boss 护盾命中 / 破碎 / 免疫提示",
-      "loop": false, "bus": "SFX"
+      "pack": "boss",
+      "usage": "Boss 力场护盾命中 / 破碎",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "D01",
+          "file": "D01.wav",
+          "label": "力场护盾 1",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.362,
+          "dur": 0.95
+        },
+        {
+          "code": "D02",
+          "file": "D02.wav",
+          "label": "力场护盾 2",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.362,
+          "dur": 0.95
+        },
+        {
+          "code": "D03",
+          "file": "D03.wav",
+          "label": "力场护盾 3",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.362,
+          "dur": 0.96
+        },
+        {
+          "code": "D04",
+          "file": "D04.wav",
+          "label": "力场护盾 4",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.362,
+          "dur": 0.96
+        },
+        {
+          "code": "D05",
+          "file": "D05.wav",
+          "label": "力场护盾 5",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.362,
+          "dur": 0.95
+        }
+      ],
+      "file": "D01.wav",
+      "code": "D01",
+      "label": "力场护盾 1"
     },
     "skill_purge": {
-      "code": "D07", "file": "skill_purge.wav", "pack": "skill",
-      "label": "爆炸冲击 7", "usage": "净化脉冲技能释放、爆炸冲击",
-      "loop": false, "bus": "SFX"
+      "pack": "skill",
+      "usage": "净化脉冲 / 爆炸冲击",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "D08",
+          "file": "D08.wav",
+          "label": "爆炸冲击 8",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.412,
+          "dur": 1.26
+        },
+        {
+          "code": "D10",
+          "file": "D10.wav",
+          "label": "爆炸冲击 10",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.39,
+          "dur": 1.98
+        },
+        {
+          "code": "D09",
+          "file": "D09.wav",
+          "label": "爆炸冲击 9",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.382,
+          "dur": 1.55
+        },
+        {
+          "code": "D06",
+          "file": "D06.wav",
+          "label": "爆炸冲击 6",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.379,
+          "dur": 0.78
+        },
+        {
+          "code": "D07",
+          "file": "D07.wav",
+          "label": "爆炸冲击 7",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.37,
+          "dur": 1.35
+        }
+      ],
+      "file": "D08.wav",
+      "code": "D08",
+      "label": "爆炸冲击 8"
+    },
+    "boss_lowfreq": {
+      "pack": "boss",
+      "usage": "Boss 登场 / 污染波低频巨响",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "D11",
+          "file": "D11.wav",
+          "label": "低频巨响 11",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.418,
+          "dur": 2.0
+        },
+        {
+          "code": "D12",
+          "file": "D12.wav",
+          "label": "低频巨响 12",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.393,
+          "dur": 1.0
+        }
+      ],
+      "file": "D11.wav",
+      "code": "D11",
+      "label": "低频巨响 11"
+    },
+    "thruster": {
+      "pack": "skill",
+      "usage": "推进器喷射（冲刺 / 推进技能）",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "D14",
+          "file": "D14.wav",
+          "label": "推进器喷射 14",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.409,
+          "dur": 5.0
+        },
+        {
+          "code": "D13",
+          "file": "D13.wav",
+          "label": "推进器喷射 13",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.406,
+          "dur": 5.0
+        },
+        {
+          "code": "D15",
+          "file": "D15.wav",
+          "label": "推进器喷射 15",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.398,
+          "dur": 5.0
+        }
+      ],
+      "file": "D14.wav",
+      "code": "D14",
+      "label": "推进器喷射 14"
+    },
+    "powerup": {
+      "pack": "skill",
+      "usage": "能量上升（升级 / 充能）",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "D16",
+          "file": "D16.wav",
+          "label": "能量上升/跃迁 16",
+          "source": "Digital Audio",
+          "realism": 0.319,
+          "dur": 1.16
+        },
+        {
+          "code": "D17",
+          "file": "D17.wav",
+          "label": "能量上升/跃迁 17",
+          "source": "Digital Audio",
+          "realism": 0.318,
+          "dur": 0.41
+        }
+      ],
+      "file": "D16.wav",
+      "code": "D16",
+      "label": "能量上升/跃迁 16"
+    },
+    "phase_jump": {
+      "pack": "skill",
+      "usage": "跃迁 / 传送",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "D18",
+          "file": "D18.wav",
+          "label": "能量上升/跃迁 18",
+          "source": "Digital Audio",
+          "realism": 0.331,
+          "dur": 0.4
+        }
+      ],
+      "file": "D18.wav",
+      "code": "D18",
+      "label": "能量上升/跃迁 18"
+    },
+    "slime_spit": {
+      "pack": "creature",
+      "usage": "浮游体喷酸",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "E01",
+          "file": "E01.wav",
+          "label": "粘液喷射 1",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.542,
+          "dur": 0.5
+        },
+        {
+          "code": "E02",
+          "file": "E02.wav",
+          "label": "粘液喷射 2",
+          "source": "Sci-Fi Sounds",
+          "realism": 0.492,
+          "dur": 4.71
+        }
+      ],
+      "file": "E01.wav",
+      "code": "E01",
+      "label": "粘液喷射 1"
+    },
+    "zap": {
+      "pack": "creature",
+      "usage": "无人机近身电弧",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "E03",
+          "file": "E03.wav",
+          "label": "电弧放电 3",
+          "source": "Digital Audio",
+          "realism": 0.292,
+          "dur": 0.98
+        },
+        {
+          "code": "E05",
+          "file": "E05.wav",
+          "label": "电弧放电 5",
+          "source": "Digital Audio",
+          "realism": 0.28,
+          "dur": 1.27
+        },
+        {
+          "code": "E04",
+          "file": "E04.wav",
+          "label": "电弧放电 4",
+          "source": "Digital Audio",
+          "realism": 0.279,
+          "dur": 1.19
+        }
+      ],
+      "file": "E03.wav",
+      "code": "E03",
+      "label": "电弧放电 3"
+    },
+    "creature_roar": {
+      "pack": "creature",
+      "usage": "怪物出场 / 攻击嘶吼",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "E06",
+          "file": "E06.wav",
+          "label": "怪物嘶吼 6",
+          "source": "Retro Sounds 1",
+          "realism": 0.231,
+          "dur": 0.24
+        },
+        {
+          "code": "E07",
+          "file": "E07.wav",
+          "label": "怪物嘶吼 7",
+          "source": "Retro Sounds 1",
+          "realism": 0.223,
+          "dur": 0.27
+        },
+        {
+          "code": "E08",
+          "file": "E08.wav",
+          "label": "怪物嘶吼 8",
+          "source": "Retro Sounds 1",
+          "realism": 0.223,
+          "dur": 0.21
+        }
+      ],
+      "file": "E06.wav",
+      "code": "E06",
+      "label": "怪物嘶吼 6"
+    },
+    "boss_rumble": {
+      "pack": "boss",
+      "usage": "Boss 蓄力 / 地面震动",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "E11",
+          "file": "E11.wav",
+          "label": "低频震动轰鸣 11",
+          "source": "Retro Sounds 1",
+          "realism": 0.214,
+          "dur": 1.09
+        },
+        {
+          "code": "E09",
+          "file": "E09.wav",
+          "label": "低频震动轰鸣 9",
+          "source": "Retro Sounds 1",
+          "realism": 0.211,
+          "dur": 0.93
+        },
+        {
+          "code": "E10",
+          "file": "E10.wav",
+          "label": "低频震动轰鸣 10",
+          "source": "Retro Sounds 1",
+          "realism": 0.209,
+          "dur": 1.0
+        }
+      ],
+      "file": "E11.wav",
+      "code": "E11",
+      "label": "低频震动轰鸣 11"
     },
     "ui_click": {
-      "code": "E13", "file": "ui_click.wav", "pack": "ui",
-      "label": "界面交互 13", "usage": "按钮 / HUD 点击、确认",
-      "loop": false, "bus": "SFX"
+      "pack": "ui",
+      "usage": "按钮 / HUD 点击、确认",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "E13",
+          "file": "E13.wav",
+          "label": "界面交互 13",
+          "source": "Interface Sounds",
+          "realism": 0.459,
+          "dur": 0.29
+        },
+        {
+          "code": "E12",
+          "file": "E12.wav",
+          "label": "界面交互 12",
+          "source": "Interface Sounds",
+          "realism": 0.449,
+          "dur": 0.1
+        }
+      ],
+      "file": "E13.wav",
+      "code": "E13",
+      "label": "界面交互 13"
+    },
+    "ui_back": {
+      "pack": "ui",
+      "usage": "返回 / 取消",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "E14",
+          "file": "E14.wav",
+          "label": "界面交互 14",
+          "source": "Interface Sounds",
+          "realism": 0.614,
+          "dur": 0.06
+        }
+      ],
+      "file": "E14.wav",
+      "code": "E14",
+      "label": "界面交互 14"
     },
     "pickup_chip": {
-      "code": "E17", "file": "pickup_chip.wav", "pack": "ui",
-      "label": "拾取/开门 17", "usage": "拾取能量芯片 add_exp()、区域门 RegionGate 开启",
-      "loop": false, "bus": "SFX"
+      "pack": "ui",
+      "usage": "拾取芯片 / 区域门开启",
+      "loop": false,
+      "bus": "SFX",
+      "variants": [
+        {
+          "code": "E16",
+          "file": "E16.wav",
+          "label": "拾取/开门 16",
+          "source": "RPG Audio",
+          "realism": 0.752,
+          "dur": 0.26
+        },
+        {
+          "code": "E15",
+          "file": "E15.wav",
+          "label": "拾取/开门 15",
+          "source": "RPG Audio",
+          "realism": 0.692,
+          "dur": 0.85
+        },
+        {
+          "code": "E17",
+          "file": "E17.wav",
+          "label": "拾取/开门 17",
+          "source": "RPG Audio",
+          "realism": 0.6,
+          "dur": 0.92
+        }
+      ],
+      "file": "E16.wav",
+      "code": "E16",
+      "label": "拾取/开门 16"
     }
   },
-
   "bgm": {
-    "explore":       {"code": "F01", "file": "bgm_explore.wav",       "label": "探索氛围 · Flowing Rocks",      "usage": "探索 / 非战斗区域循环"},
-    "boss":          {"code": "F02", "file": "bgm_boss.wav",          "label": "紧张压迫 · Infinite Descent",   "usage": "Boss 战循环"},
-    "combat":        {"code": "F03", "file": "bgm_combat.wav",        "label": "节奏战斗 · Alpha Dance",        "usage": "遇敌战斗循环"},
-    "chase":         {"code": "F05", "file": "bgm_chase.wav",         "label": "驱动推进 · Time Driving",       "usage": "战斗 / 追逐 / 推进阶段"},
-    "contaminated":  {"code": "F07", "file": "bgm_contaminated.wav",  "label": "沉郁下行 · Sad Descent",        "usage": "污染区沉郁氛围"}
+    "explore": {
+      "code": "F01",
+      "file": "F01.wav",
+      "label": "探索氛围 · Flowing Rocks",
+      "usage": "探索 / 非战斗区域循环",
+      "dur": 30.75
+    },
+    "boss": {
+      "code": "F02",
+      "file": "F02.wav",
+      "label": "紧张压迫 · Infinite Descent",
+      "usage": "Boss 战循环",
+      "dur": 12.0
+    },
+    "combat": {
+      "code": "F03",
+      "file": "F03.wav",
+      "label": "节奏战斗 · Alpha Dance",
+      "usage": "遇敌战斗循环",
+      "dur": 14.78
+    },
+    "space": {
+      "code": "F04",
+      "file": "F04.wav",
+      "label": "太空科幻 · Space Cadet",
+      "usage": "科幻 / 太空氛围",
+      "dur": 24.16
+    },
+    "chase": {
+      "code": "F05",
+      "file": "F05.wav",
+      "label": "驱动推进 · Time Driving",
+      "usage": "战斗 / 追逐 / 推进阶段",
+      "dur": 8.04
+    },
+    "stealth": {
+      "code": "F06",
+      "file": "F06.wav",
+      "label": "潜行低回 · Mission Plausible",
+      "usage": "潜行 / 过渡",
+      "dur": 10.5
+    },
+    "contaminated": {
+      "code": "F07",
+      "file": "F07.wav",
+      "label": "沉郁下行 · Sad Descent",
+      "usage": "污染区沉郁氛围",
+      "dur": 24.03
+    },
+    "gameover": {
+      "code": "F08",
+      "file": "F08.wav",
+      "label": "失败收尾 · Game Over",
+      "usage": "失败界面",
+      "dur": 9.62
+    }
   },
-
   "scenes": {
     "explore": {
       "name": "探索 / 非战斗区域",
-      "match": ["探索", "非战斗", "码头", "太阳能阵列", "风坡", "储能核心", "主场景", "Main", "World", "Explore"],
+      "match": [
+        "探索",
+        "非战斗",
+        "码头",
+        "太阳能阵列",
+        "风坡",
+        "储能核心",
+        "主场景",
+        "Main",
+        "World",
+        "Explore"
+      ],
       "bgm": "explore",
-      "packs": ["movement", "ui"],
-      "hint": "移动与拾取交互，无战斗音"
+      "packs": [
+        "movement",
+        "attack",
+        "impact",
+        "ui"
+      ],
+      "hint": "移动 + 拾取 + 基础攻击；不加载 Boss / 技能 / 怪物包"
     },
     "combat": {
       "name": "遇敌战斗",
-      "match": ["战斗", "遇敌", "波次", "Combat", "Battle", "Wave", "刷怪"],
+      "match": [
+        "战斗",
+        "遇敌",
+        "波次",
+        "Combat",
+        "Battle",
+        "Wave",
+        "刷怪"
+      ],
       "bgm": "combat",
-      "packs": ["movement", "skill", "ui"],
-      "hint": "战斗循环 + 净化脉冲 + 移动"
+      "packs": [
+        "movement",
+        "attack",
+        "impact",
+        "skill",
+        "creature",
+        "ui"
+      ],
+      "hint": "全武器音 + 命中 + 技能 + 怪物"
     },
     "boss": {
       "name": "Boss 战 / 污染母巢",
-      "match": ["Boss", "母巢", "护盾", "节点", "BossArea", "BossFight", "决战"],
+      "match": [
+        "Boss",
+        "母巢",
+        "护盾",
+        "节点",
+        "BossArea",
+        "BossFight",
+        "决战"
+      ],
       "bgm": "boss",
-      "packs": ["movement", "boss", "skill", "ui"],
-      "hint": "压迫感 BGM + 护盾命中/破碎 + 净化脉冲"
+      "packs": [
+        "movement",
+        "attack",
+        "impact",
+        "boss",
+        "skill",
+        "creature",
+        "ui"
+      ],
+      "hint": "全部包 + 护盾 / 低频 / 蓄力"
     },
     "chase": {
       "name": "追逐 / 驱动推进",
-      "match": ["追逐", "推进", "逃亡", "Chase", "Driving", "竞速", "冲刺"],
+      "match": [
+        "追逐",
+        "推进",
+        "逃亡",
+        "Chase",
+        "Driving",
+        "竞速",
+        "冲刺"
+      ],
       "bgm": "chase",
-      "packs": ["movement", "skill", "ui"],
-      "hint": "驱动节奏 BGM + 快跑循环"
+      "packs": [
+        "movement",
+        "attack",
+        "impact",
+        "skill",
+        "ui"
+      ],
+      "hint": "快跑循环 + 推进器 + 攻击"
     },
     "contaminated": {
       "name": "污染区氛围",
-      "match": ["污染", "废墟", "沉郁", "Contaminated", "Tainted", "末段", "结局前"],
+      "match": [
+        "污染",
+        "废墟",
+        "沉郁",
+        "Contaminated",
+        "Tainted",
+        "末段",
+        "结局前"
+      ],
       "bgm": "contaminated",
-      "packs": ["movement", "ui"],
-      "hint": "沉郁氛围，弱化战斗音"
+      "packs": [
+        "movement",
+        "attack",
+        "impact",
+        "creature",
+        "ui"
+      ],
+      "hint": "沉郁氛围 + 怪物音，弱化技能音"
     }
   },
-
   "trigger_map": {
-    "footstep_run": "PlayerController 移动状态（is_running）切换 start_footstep_loop() / stop_footstep_loop()",
-    "boss_shield_hit": "Boss 护盾开启时攻击主体、3 节点击破瞬间",
-    "skill_purge": "净化脉冲技能释放 / 爆炸冲击",
-    "ui_click": "所有 UI 按钮、HUD 交互、确认",
-    "pickup_chip": "拾取能量芯片 add_exp()、区域门 RegionGate 开启"
+    "gun_shot": "脉冲枪单发射击",
+    "gun_burst": "连发突突枪声（配合 play_burst 连发）",
+    "gun_heavy": "重型激光炮 / 蓄力大招",
+    "gun_energy": "电子激光武器变体",
+    "blade_swing": "挥刀破风声",
+    "blade_hit": "刀刃命中金属 / 擦过",
+    "footstep_concrete": "水泥 / 硬地脚步",
+    "footstep_grass": "草地脚步",
+    "footstep_metal": "机甲金属板踏步",
+    "footstep_boot": "皮靴 / 护甲脚步",
+    "footstep_wood": "木板 / 栈道脚步",
+    "footstep_loop_metal": "机甲金属地面连续行走（循环）",
+    "footstep_loop_concrete": "水泥硬地连续行走（循环）",
+    "footstep_loop_grass": "草地连续行走（循环）",
+    "footstep_loop_wood": "木板栈道连续行走（循环）",
+    "footstep_loop_heavy": "沉重机甲慢速行走（循环）",
+    "footstep_run": "快走 / 小跑连续循环",
+    "hit_heavy": "重型肉搏冲击（角色受重伤）",
+    "hit_medium": "中型打击（武器命中敌人）",
+    "hit_metal": "重金属撞击（命中机甲 / 无人机）",
+    "hit_soft": "软质命中（命中有机怪物）",
+    "hit_helmet": "头盔受击（玩家挨打）",
+    "boss_shield_hit": "Boss 力场护盾命中 / 破碎",
+    "skill_purge": "净化脉冲 / 爆炸冲击",
+    "boss_lowfreq": "Boss 登场 / 污染波低频巨响",
+    "thruster": "推进器喷射（冲刺 / 推进技能）",
+    "powerup": "能量上升（升级 / 充能）",
+    "phase_jump": "跃迁 / 传送",
+    "slime_spit": "浮游体喷酸",
+    "zap": "无人机近身电弧",
+    "creature_roar": "怪物出场 / 攻击嘶吼",
+    "boss_rumble": "Boss 蓄力 / 地面震动",
+    "ui_click": "按钮 / HUD 点击、确认",
+    "ui_back": "返回 / 取消",
+    "pickup_chip": "拾取芯片 / 区域门开启"
   }
 }

@@ -139,7 +139,7 @@ func interact(_player: Node) -> void:
 	is_on = true
 	GameState.restart_energy_node(region_id)
 	_apply_visual()
-	AudioManager.play_sfx_global("pickup_chip")
+	AudioManager.play_sfx_global("powerup", -2.0)
 	FloatingText.spawn(get_parent(), global_position + Vector3(0, 4.4, 0), "能源节点已重启", Color(0.45, 0.95, 1.0), 38)
 	GameState.toast("「%s」能源节点已重启" % GameState.region_name(region_id))
 	restarted.emit(self)

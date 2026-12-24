@@ -334,6 +334,7 @@ func _start_attack() -> void:
 	swing_timer = swing_window
 	hit_set.clear()
 	arc_done = false
+	_play_swing_sfx()
 	# 自动面向最近的敌人，手感更稳
 	var nearest: Node3D = _nearest_damageable(5.0)
 	if nearest != null:
@@ -341,6 +342,42 @@ func _start_attack() -> void:
 		to.y = 0.0
 		if to.length() > 0.05:
 			visual.rotation.y = atan2(-to.x, -to.z)
+
+
+## 挥击音（attack 包 blade_swing）：按当前武器调音高 —— 重锤低沉、电矛清脆
+func _play_swing_sfx() -> void:
+	var pitch: float = 1.0
+	var vol: float = -4.0
+	match GameState.active_weapon:
+		"pulse_blade":
+			pitch = 1.18
+			vol = -3.0
+		"overload_spear":
+			pitch = 1.35
+		"purify_hammer":
+			pitch = 0.78
+			vol = -1.0
+	AudioManager.play_sfx_global("blade_swing", vol, pitch)
+
+
+## 命中音（impact 包）：按目标材质选音 —— 无人机 / 节点 → 金属，浮游体 → 软质，电容兽 → 重击
+func _play_hit_sfx(target: Node) -> void:
+	var eid: String = String(target.get("enemy_id")) if target.get("enemy_id") != null else ""
+	var key: String = "hit_metal"
+	match eid:
+		"drone":
+			key = "hit_metal"
+		"wisp":
+			key = "hit_soft"
+		"capacitor_beast":
+			key = "hit_heavy"
+		"nest_boss":
+			if String(target.get("state")) == "SHIELDED":
+				return  # 护盾命中音由 NestBoss.modify_incoming_damage 播 boss_shield_hit
+			key = "hit_metal"
+		_:
+			key = "hit_metal" if eid.is_empty() else "hit_medium"
+	AudioManager.play_sfx_global(key, -3.0, randf_range(0.95, 1.06))
 
 
 func _process_hits() -> void:
@@ -363,6 +400,7 @@ func _process_hits() -> void:
 			GameState.stat_attack, damage_multiplier, def, combat, GameState.rng.randf(), GameState.rng.randf())
 		if res.get("hit", false):
 			area.apply_hit(int(res.damage), bool(res.crit), self)
+			_play_hit_sfx(target)
 			_try_arc_aoe(target, int(res.damage))
 		else:
 			FloatingText.spawn(get_parent(), target.global_position + Vector3(0, 1.9, 0), "MISS", Color(0.78, 0.84, 0.9), 36)
@@ -456,6 +494,7 @@ func _try_dash(dir: Vector3) -> void:
 		dash_dir = -visual.global_transform.basis.z
 		dash_dir.y = 0.0
 		dash_dir = dash_dir.normalized()
+	AudioManager.play_sfx_global("thruster", -3.0, randf_range(0.95, 1.05))
 
 
 # =====================================================================
@@ -472,6 +511,7 @@ func receive_attack(enemy_attack_value: float, damage_type: String = "physical")
 	var dmg: int = DamageCalculator.enemy_attack(enemy_attack_value, GameState.stat_defense, resistance)
 	GameState.damage_player(dmg)
 	FloatingText.spawn(get_parent(), global_position + Vector3(0, 1.9, 0), "-%d" % dmg, Color(1.0, 0.36, 0.3), 50)
+	AudioManager.play_sfx_global("hit_helmet", -2.0, randf_range(0.95, 1.05))
 
 
 # =====================================================================

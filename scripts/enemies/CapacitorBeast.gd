@@ -71,6 +71,8 @@ func _physics_process(delta: float) -> void:
 				ring.visible = true
 				ring_mat.albedo_color = Color(1.0, 0.25, 0.15, 0.32)
 				move_horizontal(Vector3.ZERO, 0.0, delta)
+				# 蓄力低吼（creature 包 creature_roar，压低音高）
+				AudioManager.play_sfx_global("creature_roar", -4.0, 0.8)
 			else:
 				move_horizontal(dir, speed, delta)
 				face(dir, delta)
@@ -85,6 +87,8 @@ func _physics_process(delta: float) -> void:
 				if player != null and d <= slam_radius:
 					player.receive_attack(slam_damage, "physical")
 				_spawn_slam_fx(slam_radius)
+				# 重砸落地（impact 包 hit_heavy）
+				AudioManager.play_sfx_global("hit_heavy", -1.0, 0.9)
 				state = "COOLDOWN"
 				cd_left = cooldown
 		"COOLDOWN":
