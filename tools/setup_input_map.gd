@@ -12,6 +12,11 @@ const ACTIONS := {
 	"skill": [KEY_K],
 	"interact": [KEY_E],
 	"dodge": [KEY_SHIFT],
+	"weapon_1": [KEY_1],
+	"weapon_2": [KEY_2],
+	"weapon_3": [KEY_3],
+	"weapon_4": [KEY_4],
+	"weapon_quick": [KEY_Q],
 }
 
 

@@ -17,6 +17,7 @@ func _ready() -> void:
 	_test_damage()
 	_test_growth()
 	_test_equipment()
+	_test_weapons()
 	_test_regions()
 	_test_drops()
 	await _test_integration()
@@ -42,6 +43,20 @@ func _approx(a: float, b: float, eps: float = 0.001) -> bool:
 func _frames(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
+
+
+func _key_event(code: int, pressed: bool) -> InputEventKey:
+	var ev := InputEventKey.new()
+	ev.physical_keycode = code
+	ev.pressed = pressed
+	return ev
+
+
+func _tap_key(code: int) -> void:
+	Input.parse_input_event(_key_event(code, true))
+	await _frames(4)
+	Input.parse_input_event(_key_event(code, false))
+	await _frames(2)
 
 
 # =====================================================================
@@ -99,6 +114,37 @@ func _test_equipment() -> void:
 	_check(not GameState.equip("not_exist"), "未知装备返回 false")
 
 
+func _test_weapons() -> void:
+	print("\n== 武器切换（1–4 选槽位 / Q 快速切换） ==")
+	GameState.reset_new_game()
+	var slots: Array = GameState.weapon_slots()
+	_check(slots == ["standard_tool", "pulse_blade", "overload_spear", "purify_hammer"], "武器槽位 1–4 顺序来自数据表", str(slots))
+	_check(GameState.active_weapon == "standard_tool" and _approx(GameState.stat_attack, 10.0), "初始武器为标准电能工具，攻击 10")
+	_check(not GameState.select_weapon_slot(2), "未获得脉冲电刃时按 2 无效")
+	_check(GameState.active_weapon == "standard_tool", "切槽失败不改变当前武器")
+	_check(GameState.equip("pulse_blade"), "拾取脉冲电刃")
+	_check(GameState.active_weapon == "pulse_blade" and _approx(GameState.stat_attack, 18.0), "拾取后自动激活：攻击 18", "%.0f" % GameState.stat_attack)
+	_check(GameState.has_trait("arc_aoe"), "激活电刃时拥有电弧 AOE")
+	_check(GameState.select_weapon_slot(1), "按 1 切回标准电能工具")
+	_check(GameState.active_weapon == "standard_tool" and _approx(GameState.stat_attack, 10.0), "切回后攻击回到 10（武器加成不叠加）", "%.0f" % GameState.stat_attack)
+	_check(not GameState.has_trait("arc_aoe"), "切回后失去电弧 AOE")
+	_check(GameState.quick_switch_weapon(), "Q 快速切换")
+	_check(GameState.active_weapon == "pulse_blade" and _approx(GameState.stat_attack, 18.0), "Q 切回脉冲电刃：攻击 18", "%.0f" % GameState.stat_attack)
+	GameState.equip("overload_spear")
+	_check(GameState.active_weapon == "overload_spear" and _approx(GameState.stat_attack, 15.0), "过载电矛：攻击 10+5=15", "%.0f" % GameState.stat_attack)
+	_check(_approx(float(GameState.active_weapon_params().get("attack_cooldown", 0.0)), 0.28), "过载电矛普攻冷却 0.28s")
+	GameState.equip("purify_hammer")
+	_check(GameState.active_weapon == "purify_hammer" and _approx(GameState.stat_attack, 22.0), "净化重锤：攻击 10+12=22", "%.0f" % GameState.stat_attack)
+	_check(_approx(float(GameState.active_weapon_params().get("range_scale", 0.0)), 1.35), "净化重锤攻击范围 ×1.35")
+	GameState.equip("insulated_armor")
+	_check(_approx(GameState.stat_defense, 8.0), "切武器不影响护甲加成（防御 8）")
+	GameState.select_weapon_slot(1)
+	_check(_approx(GameState.stat_defense, 8.0) and _approx(GameState.stat_attack, 10.0), "切到 1 号：防御 8 仍在、攻击 10")
+	_check(GameState.quick_switch_weapon() and GameState.active_weapon == "purify_hammer", "Q 在上一把与当前之间来回切")
+	GameState.reset_new_game()
+	_check(not GameState.quick_switch_weapon(), "只有初始武器时 Q 不切换")
+
+
 func _test_regions() -> void:
 	print("\n== 区域解锁（技术文档 2.7） ==")
 	GameState.reset_new_game()
@@ -147,6 +193,7 @@ func _test_integration() -> void:
 	_check(GameState.is_region_cleared("dock"), "码头（安全区）自动净化")
 	var player: Node = _main.current_level.player
 	_check(player != null, "玩家已生成")
+	_check(_main.hud.armor_title.text.contains("无"), "未穿盔甲时装备面板显示「无」", _main.hud.armor_title.text)
 
 	# 输入映射 + 移动（W → 朝相机前方 -Z）
 	var ev := InputEventKey.new()
@@ -173,6 +220,35 @@ func _test_integration() -> void:
 	var hp1: float = GameState.hp
 	player.receive_attack(12.0, "electric")
 	_check(_approx(hp1 - GameState.hp, 3.0), "T3 穿绝缘护甲后 12 → 扣 3", str(hp1 - GameState.hp))
+	_check(_main.hud.armor_title.text.contains("绝缘护甲") and _main.hud.armor_stats.text.contains("防御 +6") and _main.hud.armor_stats.text.contains("20%"), "盔甲属性实时显示（防御 +6 · 抗电击 −20%）", _main.hud.armor_title.text + " / " + _main.hud.armor_stats.text)
+
+	print("\n== 集成：武器切换与实时属性面板 ==")
+	_check(_main.hud.weapon_labels.size() == 4, "HUD 武器栏显示 4 个槽位", str(_main.hud.weapon_labels.size()))
+	_check(_main.hud.weapon_title.text.contains("标准电能工具"), "装备面板显示当前武器", _main.hud.weapon_title.text)
+	await _tap_key(KEY_2)
+	_check(GameState.active_weapon == "standard_tool", "按 2（未获得）不切换武器")
+	# 拾取脉冲电刃 → 玩家冷却 / 判定范围 / HUD 实时更新
+	GameState.equip("pulse_blade")
+	await _frames(4)
+	_check(_approx(player.attack_cooldown, 0.42) and _approx(player.hitbox_shape.radius, 1.95), "切换武器后玩家冷却 / 判定范围同步（0.42s，×1.0）", "cd=%.2f r=%.2f" % [player.attack_cooldown, player.hitbox_shape.radius])
+	_check(_main.hud.weapon_title.text.contains("脉冲电刃"), "装备面板实时切到脉冲电刃", _main.hud.weapon_title.text)
+	_check(_main.hud.weapon_stats.text.contains("攻击 +8") and _main.hud.weapon_stats.text.contains("电弧"), "面板实时显示电刃属性（攻击 +8 · 电弧 AOE）", _main.hud.weapon_stats.text)
+	_check(String(_main.hud.weapon_labels["pulse_blade"].text).begins_with("▶ 2"), "武器栏高亮当前槽位", _main.hud.weapon_labels["pulse_blade"].text)
+	# 按 1 → 切回标准工具
+	await _tap_key(KEY_1)
+	_check(GameState.active_weapon == "standard_tool" and _approx(player.attack_cooldown, 0.45), "按 1 切回标准电能工具（冷却回到 0.45s）", "%s %.2f" % [GameState.active_weapon, player.attack_cooldown])
+	_check(_main.hud.weapon_title.text.contains("标准电能工具") and _main.hud.weapon_stats.text.contains("冷却 0.45"), "面板实时切回标准工具", _main.hud.weapon_title.text + " / " + _main.hud.weapon_stats.text)
+	# 按 Q → 快速切回上一把（脉冲电刃）
+	await _tap_key(KEY_Q)
+	_check(GameState.active_weapon == "pulse_blade" and _approx(player.attack_cooldown, 0.42), "按 Q 快速切回脉冲电刃", "%s %.2f" % [GameState.active_weapon, player.attack_cooldown])
+	# 净化重锤：冷却 0.75s、判定半径 ×1.35
+	GameState.equip("purify_hammer")
+	await _frames(4)
+	_check(_approx(player.attack_cooldown, 0.75) and abs(player.hitbox_shape.radius - 1.95 * 1.35) < 0.01, "净化重锤：冷却 0.75s，判定半径 ×1.35", "cd=%.2f r=%.2f" % [player.attack_cooldown, player.hitbox_shape.radius])
+	_check(_main.hud.weapon_title.text.contains("净化重锤") and _main.hud.weapon_stats.text.contains("范围 ×1.35"), "面板实时显示重锤属性（范围 ×1.35）", _main.hud.weapon_title.text + " / " + _main.hud.weapon_stats.text)
+	# 切回标准工具，保持后续测试的数值预期
+	await _tap_key(KEY_1)
+	_check(GameState.active_weapon == "standard_tool", "按 1 切回标准工具（后续测试基准）")
 
 	print("\n== 集成：人物碰撞（玩家 / 敌人 / 敌人之间） ==")
 	# 在码头放两只测试无人机：d1 在玩家正前方，d2 在 d1 身后；玩家一直按 W 前进

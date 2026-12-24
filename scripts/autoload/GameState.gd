@@ -9,6 +9,7 @@ signal energy_changed(energy: float, max_energy: float)
 signal exp_changed(exp: int, exp_to_next: int, level: int)
 signal level_up(new_level: int)
 signal equipment_changed(equipped_ids: Array)
+signal weapon_changed(weapon_id: String)
 signal region_cleared(region_id: String)
 signal player_died
 signal toast_requested(text: String)
@@ -37,6 +38,8 @@ var hp: float = 100.0
 var energy: float = 100.0
 var max_energy: float = 100.0
 var equipped: Array = []
+var active_weapon: String = "standard_tool"
+var previous_weapon: String = ""
 var cleared_regions: Array = []
 var dropped_once: Array = []
 var story_seen: Array = []
@@ -121,6 +124,12 @@ func _setup_input_map() -> void:
 	_add_key_action("skill", [KEY_K])
 	_add_key_action("interact", [KEY_E])
 	_add_key_action("dodge", [KEY_SHIFT])
+	# 武器切换：1–4 选槽位，Q 快速切换
+	_add_key_action("weapon_1", [KEY_1])
+	_add_key_action("weapon_2", [KEY_2])
+	_add_key_action("weapon_3", [KEY_3])
+	_add_key_action("weapon_4", [KEY_4])
+	_add_key_action("weapon_quick", [KEY_Q])
 
 
 func _add_key_action(action: String, keys: Array) -> void:
@@ -149,6 +158,8 @@ func reset_new_game() -> void:
 	energy = max_energy
 
 	equipped.clear()
+	active_weapon = "standard_tool"
+	previous_weapon = ""
 	cleared_regions.clear()
 	dropped_once.clear()
 	story_seen.clear()
@@ -173,9 +184,16 @@ func reset_new_game() -> void:
 
 
 func _recompute() -> void:
+	# 武器只算当前激活的一把；护甲 / 靴子等非武器装备常驻生效
+	var effective: Array = []
+	for id in equipped:
+		var item: Dictionary = equipment_db.get(String(id), {})
+		if String(item.get("slot", "")) == "weapon" and String(id) != active_weapon:
+			continue
+		effective.append(id)
 	var f: Dictionary = EquipmentSystem.compute_final_stats(
 		{"max_hp": base_max_hp, "attack": base_attack, "defense": base_defense, "speed": base_speed},
-		equipped, equipment_db)
+		effective, equipment_db)
 	stat_max_hp = float(f.get("max_hp", base_max_hp))
 	stat_attack = float(f.get("attack", base_attack))
 	stat_defense = float(f.get("defense", base_defense))
@@ -192,6 +210,7 @@ func _emit_all() -> void:
 	energy_changed.emit(energy, max_energy)
 	exp_changed.emit(exp, exp_to_next, level)
 	equipment_changed.emit(equipped)
+	weapon_changed.emit(active_weapon)
 
 
 # =====================================================================
@@ -232,11 +251,94 @@ func equip(item_id: String) -> bool:
 	if equipped.has(item_id):
 		return false
 	equipped.append(item_id)
+	var is_weapon: bool = String(equipment_db.get(item_id, {}).get("slot", "")) == "weapon"
+	if is_weapon:
+		previous_weapon = active_weapon
+		active_weapon = item_id
 	_recompute()
 	equipment_changed.emit(equipped)
+	if is_weapon:
+		weapon_changed.emit(active_weapon)
 	stats_changed.emit()
 	hp_changed.emit(hp, stat_max_hp)
 	return true
+
+
+# =====================================================================
+# 武器切换（1–4 选槽位，Q 快速切换）
+# =====================================================================
+
+func weapon_slots() -> Array:
+	## 按 weapon_slot 升序返回全部武器 id（数据驱动，新增武器自动进槽位）
+	var list: Array = []
+	for id in equipment_db:
+		if String(equipment_db[id].get("slot", "")) == "weapon":
+			list.append(String(id))
+	list.sort_custom(func(a, b): return int(equipment_db[a].get("weapon_slot", 99)) < int(equipment_db[b].get("weapon_slot", 99)))
+	return list
+
+
+func is_weapon_owned(weapon_id: String) -> bool:
+	if weapon_id == "standard_tool":
+		return true
+	return equipped.has(weapon_id)
+
+
+func weapon_def(weapon_id: String) -> Dictionary:
+	return equipment_db.get(weapon_id, {})
+
+
+func active_weapon_def() -> Dictionary:
+	return weapon_def(active_weapon)
+
+
+func active_weapon_params() -> Dictionary:
+	return active_weapon_def().get("params", {})
+
+
+func active_weapon_name() -> String:
+	return String(active_weapon_def().get("name", active_weapon))
+
+
+func select_weapon_slot(slot_number: int) -> bool:
+	var slots: Array = weapon_slots()
+	if slot_number < 1 or slot_number > slots.size():
+		return false
+	var wid: String = String(slots[slot_number - 1])
+	if not is_weapon_owned(wid):
+		toast("尚未获得武器：%s" % weapon_def(wid).get("name", wid))
+		return false
+	if wid == active_weapon:
+		return true
+	_set_active_weapon(wid)
+	return true
+
+
+func quick_switch_weapon() -> bool:
+	## Q：优先切回上一把武器；没有上一把时按槽位顺序循环到下一把已拥有的武器
+	if previous_weapon != "" and previous_weapon != active_weapon and is_weapon_owned(previous_weapon):
+		_set_active_weapon(previous_weapon)
+		return true
+	var owned: Array = []
+	for wid in weapon_slots():
+		if is_weapon_owned(String(wid)):
+			owned.append(String(wid))
+	if owned.size() <= 1:
+		toast("没有可切换的武器")
+		return false
+	var idx: int = owned.find(active_weapon)
+	_set_active_weapon(String(owned[(idx + 1) % owned.size()]))
+	return true
+
+
+func _set_active_weapon(wid: String) -> void:
+	if wid == active_weapon or not is_weapon_owned(wid):
+		return
+	previous_weapon = active_weapon
+	active_weapon = wid
+	_recompute()
+	weapon_changed.emit(active_weapon)
+	stats_changed.emit()
 
 
 func has_trait(trait_name: String) -> bool:
@@ -345,6 +447,8 @@ func to_save_dict() -> Dictionary:
 		"hp": hp,
 		"energy": energy,
 		"equipped": equipped.duplicate(),
+		"active_weapon": active_weapon,
+		"previous_weapon": previous_weapon,
 		"cleared_regions": cleared_regions.duplicate(),
 		"dropped_once": dropped_once.duplicate(),
 		"story_seen": story_seen.duplicate(),

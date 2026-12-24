@@ -87,9 +87,11 @@
       "checkpoint": true,
       "heal_supply": true,
       "monsters": [],
-      "pickups": [],
+      "pickups": [
+        { "type": "equipment", "id": "purify_hammer" }
+      ],
       "story": [],
-      "acceptance": "关卡容错、失败 / 重试"
+      "acceptance": "关卡容错、失败 / 重试、武器④ 净化重锤"
     },
     {
       "id": "storage_core",
@@ -105,10 +107,11 @@
         { "enemy": "capacitor_beast", "count": 2 }
       ],
       "pickups": [
-        { "type": "equipment", "id": "storage_boots" }
+        { "type": "equipment", "id": "storage_boots" },
+        { "type": "equipment", "id": "overload_spear" }
       ],
       "story": ["gaia_log_truth"],
-      "acceptance": "第 3 种怪、装备③ 储能推进靴、盖娅日志（剧情转折）"
+      "acceptance": "第 3 种怪、装备③ 储能推进靴、武器③ 过载电矛、盖娅日志（剧情转折）"
     },
     {
       "id": "nest",

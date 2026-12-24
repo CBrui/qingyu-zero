@@ -16,6 +16,13 @@ func _ready() -> void:
 		_main.dialog.close()
 	await _wait(12)
 	await _shot("02_dock")
+	# 展示武器栏与当前装备面板（护甲 + 三把武器，切到 2 号脉冲电刃）
+	GameState.equip("insulated_armor")
+	GameState.equip("pulse_blade")
+	GameState.equip("purify_hammer")
+	GameState.select_weapon_slot(2)
+	await _wait(20)
+	await _shot("05_weapons")
 	await _main.go_to_region("solar_array", "start")
 	await _wait(45)
 	await _shot("03_solar_array")

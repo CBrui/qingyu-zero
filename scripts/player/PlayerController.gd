@@ -12,6 +12,8 @@ const SKILL_RADIUS := 4.6
 var invincible_timer := 0.0
 var attack_cd := 0.0
 var attack_cooldown := 0.45
+var damage_multiplier := 1.0
+var range_scale := 1.0
 var swing_timer := 0.0
 var swing_window := 0.16
 var dash_timer := 0.0
@@ -22,7 +24,14 @@ var skill_radius := SKILL_RADIUS
 var camera: Camera3D
 var visual: Node3D
 var weapon_pivot: Node3D
+var arm_node: MeshInstance3D
+var tip_node: MeshInstance3D
+var arm_mesh: BoxMesh
+var tip_mesh: BoxMesh
+var arm_mat: StandardMaterial3D
+var tip_mat: StandardMaterial3D
 var hitbox: Hitbox
+var hitbox_shape: SphereShape3D
 var hit_set: Dictionary = {}
 var arc_done := false
 var _flash_timer := 0.0
@@ -49,9 +58,9 @@ func _ready() -> void:
 
 	hitbox = Hitbox.new()
 	var hb_shape := CollisionShape3D.new()
-	var sphere := SphereShape3D.new()
-	sphere.radius = 1.95
-	hb_shape.shape = sphere
+	hitbox_shape = SphereShape3D.new()
+	hitbox_shape.radius = 1.95
+	hb_shape.shape = hitbox_shape
 	hitbox.add_child(hb_shape)
 	hitbox.position = Vector3(0, 1.0, -1.25)
 	visual.add_child(hitbox)
@@ -66,6 +75,8 @@ func _ready() -> void:
 	camera.look_at(global_position + Vector3(0, 1.1, 0), Vector3.UP)
 
 	GameState.hp_changed.connect(_on_hp_changed)
+	GameState.weapon_changed.connect(_on_weapon_changed)
+	_apply_weapon(false)
 
 
 func _on_hp_changed(hp: float, _max_hp: float) -> void:
@@ -130,26 +141,76 @@ func _build_visual() -> void:
 	shoulder.position = Vector3(-0.52, 1.42, 0)
 	visual.add_child(shoulder)
 
-	# 右臂电能工具（挥击时转动）
+	# 右臂电能工具（挥击时转动；外观随当前武器切换，见 _update_weapon_visual）
 	weapon_pivot = Node3D.new()
 	weapon_pivot.position = Vector3(0.52, 1.15, 0)
 	visual.add_child(weapon_pivot)
 
-	var arm := MeshInstance3D.new()
-	var arm_mesh := BoxMesh.new()
+	arm_node = MeshInstance3D.new()
+	arm_mesh = BoxMesh.new()
 	arm_mesh.size = Vector3(0.12, 0.12, 0.85)
-	arm_mesh.material = _mat(Color(0.55, 0.9, 1.0), 1.0)
-	arm.mesh = arm_mesh
-	arm.position = Vector3(0, 0, -0.42)
-	weapon_pivot.add_child(arm)
+	arm_mat = _mat(Color(0.55, 0.9, 1.0), 1.0)
+	arm_mesh.material = arm_mat
+	arm_node.mesh = arm_mesh
+	arm_node.position = Vector3(0, 0, -0.42)
+	weapon_pivot.add_child(arm_node)
 
-	var tip := MeshInstance3D.new()
-	var tip_mesh := BoxMesh.new()
+	tip_node = MeshInstance3D.new()
+	tip_mesh = BoxMesh.new()
 	tip_mesh.size = Vector3(0.22, 0.22, 0.22)
-	tip_mesh.material = _mat(Color(1.0, 0.8, 0.3), 2.0)
-	tip.mesh = tip_mesh
-	tip.position = Vector3(0, 0, -0.88)
-	weapon_pivot.add_child(tip)
+	tip_mat = _mat(Color(1.0, 0.8, 0.3), 2.0)
+	tip_mesh.material = tip_mat
+	tip_node.mesh = tip_mesh
+	tip_node.position = Vector3(0, 0, -0.88)
+	weapon_pivot.add_child(tip_node)
+
+
+# =====================================================================
+# 武器切换（1–4 选槽位，Q 快速切换；数值来自 data/equipment.json）
+# =====================================================================
+
+func _on_weapon_changed(_weapon_id: String) -> void:
+	_apply_weapon(true)
+
+
+func _apply_weapon(show_text: bool) -> void:
+	var params: Dictionary = GameState.active_weapon_params()
+	attack_cooldown = float(params.get("attack_cooldown", 0.45))
+	range_scale = float(params.get("range_scale", 1.0))
+	damage_multiplier = float(params.get("damage_multiplier", 1.0))
+	if hitbox_shape != null:
+		hitbox_shape.radius = 1.95 * range_scale
+		hitbox.position = Vector3(0, 1.0, -1.25 * range_scale)
+	_update_weapon_visual()
+	if show_text and get_parent() != null:
+		FloatingText.spawn(get_parent(), global_position + Vector3(0, 2.5, 0), GameState.active_weapon_name(), Color(0.55, 0.92, 1.0), 36)
+
+
+func _update_weapon_visual() -> void:
+	if arm_mesh == null or tip_mesh == null:
+		return
+	match GameState.active_weapon:
+		"pulse_blade":
+			_style_weapon(Vector3(0.12, 0.12, 1.1), Vector3(0.28, 0.28, 0.28), Color(0.4, 0.95, 1.0), 1.8, Color(1.0, 0.86, 0.35), 2.6)
+		"overload_spear":
+			_style_weapon(Vector3(0.08, 0.08, 1.4), Vector3(0.16, 0.16, 0.34), Color(0.72, 0.9, 1.0), 1.6, Color(0.85, 0.95, 1.0), 3.0)
+		"purify_hammer":
+			_style_weapon(Vector3(0.1, 0.1, 0.55), Vector3(0.48, 0.46, 0.42), Color(0.5, 0.55, 0.6), 0.4, Color(1.0, 0.72, 0.25), 2.4)
+		_:
+			_style_weapon(Vector3(0.12, 0.12, 0.85), Vector3(0.22, 0.22, 0.22), Color(0.55, 0.9, 1.0), 1.0, Color(1.0, 0.8, 0.3), 2.0)
+
+
+func _style_weapon(arm_size: Vector3, tip_size: Vector3, arm_color: Color, arm_emission: float, tip_color: Color, tip_emission: float) -> void:
+	arm_mesh.size = arm_size
+	arm_node.position = Vector3(0, 0, -arm_size.z * 0.5)
+	arm_mat.albedo_color = arm_color
+	arm_mat.emission = arm_color
+	arm_mat.emission_energy_multiplier = arm_emission
+	tip_mesh.size = tip_size
+	tip_node.position = Vector3(0, 0, -(arm_size.z + tip_size.z * 0.5 - 0.02))
+	tip_mat.albedo_color = tip_color
+	tip_mat.emission = tip_color
+	tip_mat.emission_energy_multiplier = tip_emission
 
 
 # =====================================================================
@@ -191,6 +252,14 @@ func _physics_process(delta: float) -> void:
 	var dir := Vector3(input_vec.x, 0.0, input_vec.y)
 	if dir.length() > 0.1:
 		dir = dir.normalized()
+
+	# 武器切换：1–4 选槽位，Q 快速切换
+	if Input.is_action_just_pressed("weapon_quick"):
+		GameState.quick_switch_weapon()
+	for slot in range(1, 5):
+		var action := "weapon_%d" % slot
+		if InputMap.has_action(action) and Input.is_action_just_pressed(action):
+			GameState.select_weapon_slot(slot)
 
 	if Input.is_action_just_pressed("dodge"):
 		_try_dash(dir)
@@ -278,7 +347,7 @@ func _process_hits() -> void:
 			def = float(target.get_defense())
 		var combat: Dictionary = GameState.combat_cfg()
 		var res: Dictionary = DamageCalculator.player_attack(
-			GameState.stat_attack, 1.0, def, combat, GameState.rng.randf(), GameState.rng.randf())
+			GameState.stat_attack, damage_multiplier, def, combat, GameState.rng.randf(), GameState.rng.randf())
 		if res.get("hit", false):
 			area.apply_hit(int(res.damage), bool(res.crit), self)
 			_try_arc_aoe(target, int(res.damage))
@@ -290,9 +359,7 @@ func _try_arc_aoe(primary: Node, base_damage: int) -> void:
 	if arc_done or not GameState.has_trait("arc_aoe"):
 		return
 	arc_done = true
-	var params: Dictionary = {}
-	var item: Dictionary = GameState.equipment_db.get("pulse_blade", {})
-	params = item.get("params", {})
+	var params: Dictionary = GameState.active_weapon_params()
 	var radius: float = float(params.get("arc_radius", 2.5))
 	var ratio: float = float(params.get("arc_damage_ratio", 0.3))
 	for node in get_tree().get_nodes_in_group("damageable"):

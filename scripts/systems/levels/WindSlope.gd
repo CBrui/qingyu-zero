@@ -41,6 +41,8 @@ func _build_layout() -> void:
 	# 支线 · 净化观测台（存档 + 回血 + 信标）
 	add_box_collider(self, Vector3(4.0, 0.4, 4.0), Vector3(13, 0.2, 5), Color(0.24, 0.4, 0.42))
 	add_beacon("wind_slope", Vector3(12, 0, 5), true)
+	# 武器④ 净化重锤（支线拾取）
+	add_equipment_pickup("purify_hammer", Vector3(16.5, 0, 5.5), "purification_deck")
 
 	# 通往储能站核心
 	add_gate("storage_core", Vector3(0, 0, -18))

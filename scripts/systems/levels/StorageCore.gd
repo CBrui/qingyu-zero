@@ -38,6 +38,8 @@ func _build_layout() -> void:
 
 	# 装备③ 储能推进靴
 	add_equipment_pickup("storage_boots", Vector3(0, 0, -12), "storage_core")
+	# 武器③ 过载电矛
+	add_equipment_pickup("overload_spear", Vector3(-6.5, 0, -16.0), "storage_core")
 
 	# 「盖娅」日志终端（剧情转折）
 	add_terminal(Vector3(6.5, 0, -15.5), "按 E 读取「盖娅」日志", Callable(self, "_on_gaia_log"), Color(1.0, 0.55, 0.3))

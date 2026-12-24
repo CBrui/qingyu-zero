@@ -1,6 +1,7 @@
 extends CanvasLayer
-## HUD（技术文档 2.9）：左上生命 / 能量，右上等级 / 经验，右侧属性面板（变化时高亮），
-## 底部装备与技能冷却，中间交互提示与 Toast
+## HUD（技术文档 2.9）：左上生命 / 能量 / 被动装备，右上等级 / 经验，
+## 右侧属性面板（变化时高亮）+ 当前装备面板（武器 / 盔甲 / 靴子的属性实时刷新），
+## 底部武器栏（1–4 切换，Q 快速切换）、技能冷却、交互提示与 Toast
 
 const FONT_PATH := "res://assets/ui/default_font.tres"
 
@@ -17,6 +18,14 @@ var equip_label: Label
 var prompt_label: Label
 var toast_label: Label
 var skill_label: Label
+var weapon_bar: HBoxContainer
+var weapon_labels: Dictionary = {}
+var weapon_title: Label
+var weapon_stats: Label
+var armor_title: Label
+var armor_stats: Label
+var boots_title: Label
+var boots_stats: Label
 var _toast_tween: Tween
 
 
@@ -32,7 +41,7 @@ func _ready() -> void:
 	th.default_font_size = 20
 	root.theme = th
 
-	# ---- 左上：生命 / 能量 ----
+	# ---- 左上：生命 / 能量 / 被动装备 ----
 	var left := VBoxContainer.new()
 	left.position = Vector2(22, 16)
 	left.custom_minimum_size = Vector2(300, 0)
@@ -46,6 +55,8 @@ func _ready() -> void:
 	left.add_child(energy_label)
 	energy_bar = _make_bar(Color(0.25, 0.75, 0.95))
 	left.add_child(energy_bar)
+	equip_label = _make_label("装备：无", 18, Color(0.9, 0.85, 0.65))
+	left.add_child(equip_label)
 
 	# ---- 右上：等级 / 经验 ----
 	var right := VBoxContainer.new()
@@ -61,20 +72,7 @@ func _ready() -> void:
 	right.add_child(exp_label)
 
 	# ---- 右侧：属性面板 ----
-	var panel := PanelContainer.new()
-	panel.position = Vector2(1280 - 262, 132)
-	panel.custom_minimum_size = Vector2(240, 0)
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.04, 0.07, 0.1, 0.78)
-	sb.set_corner_radius_all(8)
-	sb.set_border_width_all(1)
-	sb.border_color = Color(0.5, 0.75, 0.9, 0.35)
-	sb.content_margin_left = 14
-	sb.content_margin_right = 14
-	sb.content_margin_top = 10
-	sb.content_margin_bottom = 10
-	panel.add_theme_stylebox_override("panel", sb)
+	var panel := _make_panel(Vector2(1280 - 262, 132), Vector2(240, 0))
 	root.add_child(panel)
 	var pv := VBoxContainer.new()
 	pv.add_theme_constant_override("separation", 2)
@@ -86,24 +84,58 @@ func _ready() -> void:
 		pv.add_child(l)
 		attr_labels[key] = l
 
-	# ---- 底部：装备 / 技能 / 提示 ----
-	equip_label = _make_label("装备：无", 18, Color(0.9, 0.85, 0.65))
-	equip_label.position = Vector2(22, 720 - 46)
-	equip_label.size = Vector2(600, 30)
-	root.add_child(equip_label)
+	# ---- 右侧：当前装备（武器 / 盔甲 / 靴子 属性实时显示） ----
+	var eq_panel := _make_panel(Vector2(1280 - 262, 318), Vector2(240, 0))
+	root.add_child(eq_panel)
+	var ev := VBoxContainer.new()
+	ev.add_theme_constant_override("separation", 1)
+	eq_panel.add_child(ev)
+	var etitle := _make_label("当前装备", 17, Color(0.6, 0.85, 0.95))
+	ev.add_child(etitle)
 
+	weapon_title = _make_label("", 19, Color(1.0, 0.86, 0.35))
+	ev.add_child(weapon_title)
+	weapon_stats = _make_label("", 15, Color(0.9, 0.95, 1.0))
+	weapon_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	weapon_stats.custom_minimum_size = Vector2(212, 0)
+	ev.add_child(weapon_stats)
+
+	armor_title = _make_label("", 19, Color(0.65, 0.9, 1.0))
+	ev.add_child(armor_title)
+	armor_stats = _make_label("", 15, Color(0.9, 0.95, 1.0))
+	armor_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	armor_stats.custom_minimum_size = Vector2(212, 0)
+	ev.add_child(armor_stats)
+
+	boots_title = _make_label("", 19, Color(0.65, 0.9, 1.0))
+	ev.add_child(boots_title)
+	boots_stats = _make_label("", 15, Color(0.9, 0.95, 1.0))
+	boots_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	boots_stats.custom_minimum_size = Vector2(212, 0)
+	ev.add_child(boots_stats)
+
+	# ---- 底部：提示 / 技能 / 武器栏 ----
 	skill_label = _make_label("", 18, Color(0.65, 0.9, 1.0))
-	skill_label.position = Vector2(340, 660)
+	skill_label.position = Vector2(340, 636)
 	skill_label.size = Vector2(600, 28)
 	skill_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(skill_label)
 
 	prompt_label = _make_label("", 22, Color(1.0, 0.95, 0.7))
-	prompt_label.position = Vector2(240, 612)
+	prompt_label.position = Vector2(240, 598)
 	prompt_label.size = Vector2(800, 36)
 	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt_label.visible = false
 	root.add_child(prompt_label)
+
+	weapon_bar = HBoxContainer.new()
+	weapon_bar.position = Vector2(240, 676)
+	weapon_bar.size = Vector2(800, 30)
+	weapon_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	weapon_bar.add_theme_constant_override("separation", 16)
+	weapon_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(weapon_bar)
+	_rebuild_weapon_bar()
 
 	toast_label = _make_label("", 28, Color(0.6, 0.95, 1.0))
 	toast_label.position = Vector2(190, 86)
@@ -118,6 +150,7 @@ func _ready() -> void:
 	GameState.exp_changed.connect(_on_exp_changed)
 	GameState.stats_changed.connect(_on_stats_changed)
 	GameState.equipment_changed.connect(_on_equipment_changed)
+	GameState.weapon_changed.connect(_on_weapon_changed)
 	GameState.toast_requested.connect(_on_toast)
 
 	_on_hp_changed(GameState.hp, GameState.stat_max_hp)
@@ -125,6 +158,7 @@ func _ready() -> void:
 	_on_exp_changed(GameState.exp, GameState.exp_to_next, GameState.level)
 	_on_stats_changed()
 	_on_equipment_changed(GameState.equipped)
+	_on_weapon_changed(GameState.active_weapon)
 
 
 func _make_label(text: String, size: int, color: Color) -> Label:
@@ -156,6 +190,24 @@ func _make_bar(color: Color) -> ProgressBar:
 	bar.add_theme_stylebox_override("fill", fill)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return bar
+
+
+func _make_panel(pos: Vector2, min_size: Vector2) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.position = pos
+	panel.custom_minimum_size = min_size
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.04, 0.07, 0.1, 0.78)
+	sb.set_corner_radius_all(8)
+	sb.set_border_width_all(1)
+	sb.border_color = Color(0.5, 0.75, 0.9, 0.35)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	panel.add_theme_stylebox_override("panel", sb)
+	return panel
 
 
 func _process(_delta: float) -> void:
@@ -217,14 +269,128 @@ func _flash(label: Label) -> void:
 	tw.tween_property(label, "modulate", Color(1, 1, 1), 0.7)
 
 
+# =====================================================================
+# 装备 / 武器显示
+# =====================================================================
+
+func _equipped_by_slot(slot: String) -> String:
+	for id in GameState.equipped:
+		var item: Dictionary = GameState.equipment_db.get(String(id), {})
+		if String(item.get("slot", "")) == slot:
+			return String(id)
+	return ""
+
+
 func _on_equipment_changed(ids: Array) -> void:
-	if ids.is_empty():
-		equip_label.text = "装备：无"
-		return
+	# 左下角只列被动装备（武器在底部武器栏 + 当前装备面板）
 	var names: Array = []
 	for id in ids:
+		var item: Dictionary = GameState.equipment_db.get(String(id), {})
+		if String(item.get("slot", "")) == "weapon":
+			continue
 		names.append(GameState.equipment_name(String(id)))
-	equip_label.text = "装备：" + "、".join(names)
+	equip_label.text = "装备：" + ("、".join(names) if not names.is_empty() else "无")
+	_refresh_equipment_panel()
+
+
+func _on_weapon_changed(weapon_id: String) -> void:
+	_refresh_weapon_bar()
+	_refresh_equipment_panel()
+
+
+func _rebuild_weapon_bar() -> void:
+	for c in weapon_bar.get_children():
+		c.queue_free()
+	weapon_labels.clear()
+	var slots: Array = GameState.weapon_slots()
+	for i in slots.size():
+		var wid: String = String(slots[i])
+		var l := _make_label("", 17, Color(0.8, 0.85, 0.9))
+		weapon_bar.add_child(l)
+		weapon_labels[wid] = l
+	_refresh_weapon_bar()
+
+
+func _refresh_weapon_bar() -> void:
+	var slots: Array = GameState.weapon_slots()
+	for i in slots.size():
+		var wid: String = String(slots[i])
+		var label: Label = weapon_labels.get(wid)
+		if label == null:
+			continue
+		var name_text: String = String(GameState.weapon_def(wid).get("name", wid))
+		var owned: bool = GameState.is_weapon_owned(wid)
+		var active: bool = wid == GameState.active_weapon
+		if active:
+			label.text = "▶ %d %s" % [i + 1, name_text]
+			label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.3))
+		elif owned:
+			label.text = "%d %s" % [i + 1, name_text]
+			label.add_theme_color_override("font_color", Color(0.88, 0.93, 1.0))
+		else:
+			label.text = "%d %s（未获得）" % [i + 1, name_text]
+			label.add_theme_color_override("font_color", Color(0.48, 0.53, 0.58))
+
+
+func _refresh_equipment_panel() -> void:
+	# ---- 武器（当前激活） ----
+	var wid: String = GameState.active_weapon
+	var wdef: Dictionary = GameState.weapon_def(wid)
+	var wparams: Dictionary = wdef.get("params", {})
+	var slot_index: int = GameState.weapon_slots().find(wid) + 1
+	weapon_title.text = "武器 [%d] %s" % [slot_index, String(wdef.get("name", wid))]
+	var parts: Array = []
+	var wb: Dictionary = wdef.get("bonuses", {})
+	if wb.has("attack"):
+		parts.append("攻击 +%d" % int(wb.attack))
+	parts.append("冷却 %.2f 秒" % float(wparams.get("attack_cooldown", 0.45)))
+	var rs: float = float(wparams.get("range_scale", 1.0))
+	if abs(rs - 1.0) > 0.001:
+		parts.append("范围 ×%.2f" % rs)
+	if wdef.get("traits", []).has("arc_aoe"):
+		parts.append("电弧 AOE")
+	weapon_stats.text = " · ".join(parts)
+
+	# ---- 盔甲 ----
+	var armor_id: String = _equipped_by_slot("armor")
+	if armor_id == "":
+		armor_title.text = "盔甲　无"
+		armor_stats.text = "在支线·维修通道拾取"
+	else:
+		var adef: Dictionary = GameState.equipment_db.get(armor_id, {})
+		armor_title.text = "盔甲　%s" % String(adef.get("name", armor_id))
+		armor_stats.text = _passive_stats_text(adef)
+
+	# ---- 靴子 ----
+	var boots_id: String = _equipped_by_slot("boots")
+	if boots_id == "":
+		boots_title.text = "靴子　无"
+		boots_stats.text = "在储能站核心拾取"
+	else:
+		var bdef: Dictionary = GameState.equipment_db.get(boots_id, {})
+		boots_title.text = "靴子　%s" % String(bdef.get("name", boots_id))
+		boots_stats.text = _passive_stats_text(bdef)
+
+
+func _passive_stats_text(def: Dictionary) -> String:
+	var parts: Array = []
+	var bonuses: Dictionary = def.get("bonuses", {})
+	if bonuses.has("defense"):
+		parts.append("防御 +%d" % int(bonuses.defense))
+	if bonuses.has("attack"):
+		parts.append("攻击 +%d" % int(bonuses.attack))
+	if bonuses.has("speed"):
+		parts.append("速度 +%.1f" % float(bonuses.speed))
+	var res: Dictionary = def.get("resistances", {})
+	for key in res:
+		var label_name: String = "抗电击" if String(key) == "electric" else "抗%s" % String(key)
+		parts.append("%s −%d%%" % [label_name, int(round(float(res[key]) * 100.0))])
+	for trait_name in def.get("traits", []):
+		if String(trait_name) == "dash_cd_reduce":
+			parts.append("冲刺冷却 −30%")
+		elif String(trait_name) == "arc_aoe":
+			parts.append("电弧 AOE")
+	return " · ".join(parts) if not parts.is_empty() else "无附加属性"
 
 
 func _on_toast(text: String) -> void:
