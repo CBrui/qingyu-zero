@@ -37,6 +37,7 @@ var arc_done := false
 var _flash_timer := 0.0
 var _dead := false
 var _bob_t := 0.0
+var _dash_sfx: AudioStreamPlayer = null
 
 
 func _ready() -> void:
@@ -85,8 +86,9 @@ func _on_hp_changed(hp: float, _max_hp: float) -> void:
 
 
 func _exit_tree() -> void:
-	# 切区域 / 死亡重试时玩家被销毁，脚步循环也要停
+	# 切区域 / 死亡重试时玩家被销毁，脚步循环与冲刺推进器音也要停
 	AudioManager.stop_footstep_loop()
+	_stop_dash_sfx()
 
 
 # =====================================================================
@@ -225,6 +227,7 @@ func _style_weapon(arm_size: Vector3, tip_size: Vector3, arm_color: Color, arm_e
 func _physics_process(delta: float) -> void:
 	if _dead:
 		AudioManager.stop_footstep_loop()
+		_stop_dash_sfx()
 		return
 
 	attack_cd = max(0.0, attack_cd - delta)
@@ -246,6 +249,7 @@ func _physics_process(delta: float) -> void:
 
 	if GameState.ui_blocked or GameState.game_over or GameState.victory:
 		AudioManager.stop_footstep_loop()
+		_stop_dash_sfx(0.06)
 		velocity.x = 0.0
 		velocity.z = 0.0
 		_apply_gravity(delta)
@@ -494,7 +498,44 @@ func _try_dash(dir: Vector3) -> void:
 		dash_dir = -visual.global_transform.basis.z
 		dash_dir.y = 0.0
 		dash_dir = dash_dir.normalized()
-	AudioManager.play_sfx_global("thruster", -3.0, randf_range(0.95, 1.05))
+	_play_dash_sfx()
+
+
+## 冲刺推进器音：thruster 素材本身是 5 秒的持续喷射声，只在冲刺段（DASH_TIME≈0.18s）内播放，
+## 冲刺结束立刻用 0.15 秒淡出收尾，避免冲完了还在响。
+func _play_dash_sfx() -> void:
+	_stop_dash_sfx()
+	var p: AudioStreamPlayer = AudioManager.play_sfx_global("thruster", -3.0, randf_range(1.0, 1.08))
+	if p == null:
+		return
+	_dash_sfx = p
+	var tw: Tween = p.create_tween()
+	tw.tween_interval(DASH_TIME)
+	tw.tween_property(p, "volume_db", -45.0, 0.15)
+	tw.tween_callback(_on_dash_sfx_done.bind(p))
+
+
+func _on_dash_sfx_done(p: AudioStreamPlayer) -> void:
+	if _dash_sfx == p:
+		_dash_sfx = null
+	if is_instance_valid(p):
+		p.queue_free()
+
+
+## 立即（或短暂淡出）停掉冲刺推进器音：再次冲刺 / 死亡 / 弹窗 / 切区域时调用
+func _stop_dash_sfx(fade: float = 0.0) -> void:
+	if _dash_sfx == null or not is_instance_valid(_dash_sfx):
+		_dash_sfx = null
+		return
+	var p: AudioStreamPlayer = _dash_sfx
+	_dash_sfx = null
+	if fade <= 0.0:
+		p.stop()
+		p.queue_free()
+		return
+	var tw: Tween = p.create_tween()
+	tw.tween_property(p, "volume_db", -45.0, fade)
+	tw.tween_callback(p.queue_free)
 
 
 # =====================================================================

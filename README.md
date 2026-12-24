@@ -22,7 +22,7 @@
 - 所有敌人（3 种普通怪 + Boss + 3 个泄能节点）头顶均有跟随相机朝向的血条，受伤即时缩短，死亡自动隐藏。
 - **音效与 BGM（全量版）**：`addons/qingyu_audio` 场景感知音频包（Kenney CC0）——7 个音效包 35 个逻辑音效 / 106 个变体 + 8 首 BGM，`AudioManager` 按真实度加权随机挑变体并避免连续重复；`AudioAutoWire` 自动接线按钮点击音；按区域切 explore / combat / boss，主区域净化后切回 explore，死亡切 gameover，结局切 contaminated；已接线事件：武器挥击（按武器变调）、命中材质（金属 / 软质 / 重击 / 护盾）、玩家受击、冲刺推进器、无人机电击、浮游体射击、电容兽蓄力低吼与重砸、Boss 污染波 / 召唤 / 护盾命中 / 破碎 / 重置、净化脉冲、升级 / 拾取装备 / 重启节点、芯片 / 区域门、脚步循环。
 - **进入下一关的三项条件**：重启能源节点（`PowerNode`，按 E）＋ 击败所有怪物 ＋ 拾取所有装备，三项齐备才算净化本区、区域门才开启；左侧「区域目标」面板实时打勾并显示进度（`×/√ 重启能源节点`、`击败所有怪物 1/3`、`拾取所有装备 0/1`）。
-- 自动化测试 185 项全过：伤害公式、升级曲线、装备与武器加成、武器切换、HUD 实时属性、区域解锁、掉落、关卡生成、人物碰撞、通行三条件与区域目标面板、重进已净化区不刷怪、Hitbox 命中、区域净化与门解锁、芯片拾取、死亡重试、信标传送、Boss 三节点破盾、敌人头顶血条（含泄能节点）、结局。
+- 自动化测试 187 项全过：伤害公式、升级曲线、装备与武器加成、武器切换、HUD 实时属性、区域解锁、掉落、关卡生成、人物碰撞、通行三条件与区域目标面板、重进已净化区不刷怪、Hitbox 命中、区域净化与门解锁、芯片拾取、死亡重试、信标传送、Boss 三节点破盾、敌人头顶血条（含泄能节点）、结局。
 
 **运行**
 
@@ -30,7 +30,7 @@
 # 用编辑器打开（或 Godot 4.8 导入工程后按 F5）
 godot --path .
 
-# 无头自动化测试（185 项）
+# 无头自动化测试（187 项）
 godot --headless --path . res://tests/TestRunner.tscn
 ```
 
@@ -120,7 +120,7 @@ qingyu-zero/
 │   └── 资源清单.md                   # 资产来源、作者、许可证登记
 ├── tests/
 │   ├── 测试记录.md                   # T1–T7 + 边界用例执行记录
-│   ├── TestRunner.tscn / .gd        # 无头自动化测试（185 项）
+│   ├── TestRunner.tscn / .gd        # 无头自动化测试（187 项）
 │   └── Capture.tscn / .gd           # 开发用截图脚本
 └── tools/
     ├── validate_config.py           # 校验 data/*.json 与分工配置
@@ -162,7 +162,7 @@ cd qingyu-zero
 
 python tools/validate_config.py                 # 校验数值表与分工配置（只用标准库）
 godot --path .                                  # 运行初版原型（Godot 4.8）
-godot --headless --path . res://tests/TestRunner.tscn   # 无头自动化测试（185 项）
+godot --headless --path . res://tests/TestRunner.tscn   # 无头自动化测试（187 项）
 ```
 
 1. 读一遍 `docs/` 里的两份文档，再打开 [`team/roles.yaml`](team/roles.yaml) 找到自己的角色。

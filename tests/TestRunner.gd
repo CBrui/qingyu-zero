@@ -463,7 +463,9 @@ func _test_integration() -> void:
 	player._try_dash(Vector3(1, 0, 0))
 	await _frames(2)
 	_check(_sfx_count("thruster") == 1, "冲刺播放 thruster", str(_sfx_count("thruster")))
-	await _frames(24)
+	_check(player._dash_sfx != null, "冲刺期间推进器音在播")
+	await get_tree().create_timer(0.5).timeout
+	_check(player._dash_sfx == null, "冲刺结束后推进器音已淡出释放（不拖尾）")
 
 	print("\n== 集成：武器切换与实时属性面板 ==")
 	_check(_main.hud.weapon_labels.size() == 4, "HUD 武器栏显示 4 个槽位", str(_main.hud.weapon_labels.size()))
