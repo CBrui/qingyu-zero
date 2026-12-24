@@ -42,6 +42,8 @@ func _ready() -> void:
 	await _wait(45)
 	await _shot("04_boss")
 	print("SHOTS_DIR=", ProjectSettings.globalize_path("user://shots"))
+	AudioManager.shutdown()
+	await get_tree().create_timer(0.3).timeout
 	get_tree().quit()
 
 

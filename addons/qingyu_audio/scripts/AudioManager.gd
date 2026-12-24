@@ -70,10 +70,22 @@ func _safe_bus(bus_name: String) -> String:
 
 
 func _exit_tree() -> void:
+	shutdown()
+
+
+## 停掉并释放所有播放器与缓存。退出时调用，避免 AudioServer 还挂着流导致 "resources still in use at exit"。
+func shutdown() -> void:
 	stop_footstep_loop()
-	if _current_bgm_player:
-		_current_bgm_player.free()
-		_current_bgm_player = null
+	_current_bgm_player = null
+	_current_bgm_key_playing = ""
+	for child in get_children():
+		if child is AudioStreamPlayer:
+			var p: AudioStreamPlayer = child as AudioStreamPlayer
+			p.stop()
+			p.stream = null
+			p.free()
+	_sfx_cache.clear()
+	_bgm_cache.clear()
 
 
 # ---------------------------------------------------------------- 配置读取

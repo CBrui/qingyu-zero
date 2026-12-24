@@ -26,6 +26,9 @@ func _ready() -> void:
 	print("-".repeat(60))
 	print("通过 %d 项，失败 %d 项" % [passed, failed])
 	print("RESULT: " + ("ALL PASS" if failed == 0 else "FAILED"))
+	# 退出前停掉音频并等音频线程释放，避免退出日志里出现 "resources still in use at exit"
+	AudioManager.shutdown()
+	await get_tree().create_timer(0.3).timeout
 	get_tree().quit(1 if failed > 0 else 0)
 
 
