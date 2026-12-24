@@ -30,6 +30,8 @@ var ground_body: StaticBody3D = null
 var mission_system: MissionSystem = null
 var mission_layout: Dictionary = {}
 var mission_sites: Array = []
+var map_details: Node3D = null
+var map_detail_stats: Dictionary = {}
 var boss_defeated: bool = false
 var _enemy_scene_cache: Dictionary = {}
 
@@ -45,6 +47,7 @@ func _ready() -> void:
 	mission_system.setup(region_id)
 	_apply_mission_layout()
 	_build_layout()
+	_build_map_details()
 	_spawn_player()
 	_spawn_enemies()
 	_sync_missions()
@@ -434,6 +437,182 @@ func add_box_collider(parent: Node3D, size: Vector3, pos: Vector3, color: Color 
 	body.add_child(mi)
 	parent.add_child(body)
 	return body
+
+
+# =====================================================================
+# 地图细节（纯视觉，不参与碰撞）
+# =====================================================================
+
+const CLEANUP_REPORT_FILE := "res://assets/models/island/regions/cleanup_report.json"
+
+
+func _build_map_details() -> void:
+	## 让地图读起来像「零碳示范岛」而不是通用 3d66 素材包：
+	##   · 剔除军机后留下的空位 → 能源检修平台 / 储能柜（读 cleanup_report.json）；
+	##   · 出生点 → 首个任务地标：发光导向光带 + 地面导向箭头（创意文档 4.2「地图可读性」）；
+	##   · 岸线警示灯：未净化为污染橙、净化后为安全青（对应 4.1 二元色彩叙事）；
+	##   · 码头运维艇、光伏碎裂电弧、风电远景风机剪影（4.2 场景美术清单）。
+	## 全部是 MeshInstance3D 视觉节点，无碰撞体：地形碰撞只由 colliders.json 生成，
+	## 这样 tasks/mission_map.py --check 的 BFS 可达性校核不会被装饰改动破坏。
+	var root := Node3D.new()
+	root.name = "MapDetails"
+	add_child(root)
+	map_details = root
+	var stat := {"pads": 0, "guides": 0, "shore_lights": 0, "flavor": 0}
+	stat["pads"] = _build_replacement_props(root)
+	stat["guides"] = _build_guide_marks(root)
+	stat["shore_lights"] = _build_shore_lights(root)
+	stat["flavor"] = _build_region_flavor(root)
+	map_detail_stats = stat
+
+
+func _signal_color() -> Color:
+	## 污染区警示橙 / 净化区安全青（创意文档 4.1）
+	return Color(0.35, 0.82, 0.9) if cleared else Color(0.95, 0.42, 0.16)
+
+
+func _build_replacement_props(root: Node3D) -> int:
+	## 军机原位补能源检修设施：低矮基座 + 四角警示灯 + 检修柜 + 状态屏。
+	## 坐标来自 tools/island_cleanup.py 的 cleanup_report.json（关卡局部米制坐标）。
+	var f := FileAccess.open(CLEANUP_REPORT_FILE, FileAccess.READ)
+	if f == null:
+		return 0
+	var parsed = JSON.parse_string(f.get_as_text())
+	if not (parsed is Dictionary):
+		return 0
+	var info: Dictionary = (parsed as Dictionary).get("regions", {}).get(region_id, {})
+	var col := _signal_color()
+	var n := 0
+	for c in info.get("clusters", []):
+		var center: Array = c.get("center", [])
+		if center.size() < 2:
+			continue
+		var sz: Array = c.get("size_m", [2.0, 2.0])
+		var w: float = clampf(float(sz[0]), 1.4, 4.2)
+		var d: float = clampf(float(sz[1]), 1.4, 4.2)
+		var pad := Node3D.new()
+		pad.name = "ServicePad_%s_%d" % [String(c.get("kind", "jet")), n]
+		pad.position = Vector3(float(center[0]), 0.0, float(center[1]))
+		root.add_child(pad)
+		add_box_visual(pad, Vector3(w, 0.16, d), Vector3(0, 0.08, 0), Color(0.21, 0.26, 0.3))
+		add_box_visual(pad, Vector3(w * 0.84, 0.02, d * 0.84), Vector3(0, 0.17, 0), Color(0.3, 0.37, 0.41))
+		for sx in [-1.0, 1.0]:
+			for sz2 in [-1.0, 1.0]:
+				var px: float = sx * w * 0.43
+				var pz: float = sz2 * d * 0.43
+				add_cylinder_visual(pad, 0.055, 0.32, Vector3(px, 0.34, pz), Color(0.2, 0.24, 0.28))
+				add_sphere_visual(pad, 0.08, Vector3(px, 0.54, pz), col, 1.7)
+		var bw: float = minf(w * 0.52, 1.15)
+		add_box_visual(pad, Vector3(bw, 0.86, 0.58), Vector3(0, 0.61, 0), Color(0.3, 0.36, 0.42))
+		add_box_visual(pad, Vector3(bw * 0.72, 0.38, 0.04), Vector3(0, 0.75, 0.31), col, 1.3)
+		add_box_visual(pad, Vector3(bw * 0.9, 0.04, 0.66), Vector3(0, 1.06, 0), Color(0.16, 0.22, 0.26))
+		n += 1
+	return n
+
+
+func _guide_target() -> Vector3:
+	## 导向终点：首个任务地标，没有地标时退到区域门
+	for s in mission_layout.get("sites", []):
+		return _v3(s.get("pos", []))
+	var gate: Variant = mission_layout.get("gate", null)
+	if gate is Dictionary:
+		return _v3((gate as Dictionary).get("pos", []))
+	return Vector3.ZERO
+
+
+func _build_guide_marks(root: Node3D) -> int:
+	## 出生点 → 首个任务地标：贴地光带 + 地面「>」箭头（4.2 地图可读性）
+	var from: Vector3 = spawn_points.get("start", Vector3.ZERO)
+	var target := _guide_target()
+	var delta := target - from
+	var dist: float = Vector2(delta.x, delta.z).length()
+	if dist < 2.0:
+		return 0
+	var dir := Vector3(delta.x / dist, 0.0, delta.z / dist)
+	var yaw: float = atan2(dir.x, dir.z)
+	var col := Color(0.3, 0.85, 0.95) if cleared else Color(0.95, 0.68, 0.28)
+	var n: int = mini(int(dist / 1.25), 22)
+	for i in range(1, n + 1):
+		var p: Vector3 = from + dir * (float(i) * dist / float(n + 1))
+		add_box_visual(root, Vector3(0.32, 0.02, 0.86), Vector3(p.x, 0.045, p.z), col, 1.1, Vector3(0, yaw, 0))
+	var ap: Vector3 = from + dir * 1.7
+	add_box_visual(root, Vector3(0.14, 0.02, 0.78), Vector3(ap.x, 0.055, ap.z), col, 1.3, Vector3(0, yaw, 0))
+	var side := Vector3(dir.z, 0.0, -dir.x)
+	for s in [-1.0, 1.0]:
+		var q: Vector3 = ap - dir * 0.26 + side * (s * 0.2)
+		add_box_visual(root, Vector3(0.12, 0.02, 0.48), Vector3(q.x, 0.055, q.z), col, 1.3, Vector3(0, yaw + s * 0.75, 0))
+	return n + 3
+
+
+func _build_shore_lights(root: Node3D) -> int:
+	## 沿 colliders.json 的岸线围墙每若干段放一盏警示灯（污染橙 / 净化青）
+	var shore: Array = _collision_data(region_id).get("shore", [])
+	if shore.is_empty():
+		return 0
+	var col := _signal_color()
+	var step: int = maxi(1, int(shore.size() / 8))
+	var n := 0
+	for i in range(0, shore.size(), step):
+		var b: Array = shore[i]
+		if b.size() < 4:
+			continue
+		var p := Vector3(float(b[0]), 0.0, float(b[1]))
+		if absf(p.x) > ARENA - 0.8 or absf(p.z) > ARENA - 0.8:
+			continue
+		add_cylinder_visual(root, 0.05, 0.46, Vector3(p.x, 0.23, p.z), Color(0.2, 0.24, 0.28))
+		add_sphere_visual(root, 0.09, Vector3(p.x, 0.52, p.z), col, 1.9)
+		n += 1
+	return n
+
+
+func _build_region_flavor(root: Node3D) -> int:
+	## 4.2 场景美术清单里的地标细节（纯视觉）：运维艇 / 碎裂面板电弧 / 远景风机剪影
+	var n := 0
+	if region_id == "dock":
+		var shore: Array = _collision_data(region_id).get("shore", [])
+		var best: Array = []
+		for b in shore:
+			if b.size() >= 4 and (best.is_empty() or float(b[1]) > float(best[1])):
+				best = b
+		if not best.is_empty():
+			var boat := Node3D.new()
+			boat.name = "ServiceBoat"
+			boat.position = Vector3(float(best[0]), -0.02, float(best[1]) + 1.7)
+			root.add_child(boat)
+			add_box_visual(boat, Vector3(2.7, 0.5, 1.1), Vector3(0, 0, 0), Color(0.82, 0.88, 0.9))
+			add_box_visual(boat, Vector3(1.1, 0.55, 0.9), Vector3(-0.35, 0.45, 0), Color(0.2, 0.3, 0.36))
+			add_box_visual(boat, Vector3(0.68, 0.28, 0.04), Vector3(-0.35, 0.5, 0.46), Color(0.4, 0.75, 0.85), 0.9)
+			add_cylinder_visual(boat, 0.04, 1.1, Vector3(0.95, 0.6, 0), Color(0.7, 0.75, 0.78))
+			add_sphere_visual(boat, 0.075, Vector3(0.95, 1.2, 0), _signal_color(), 1.6)
+			n += 1
+	elif region_id == "solar_array":
+		# 碎裂光伏板渗出的不稳定电弧：贴着任务地标放，不凭空猜坐标
+		for s in mission_layout.get("sites", []):
+			var p: Vector3 = _v3(s.get("pos", []))
+			var arc := Node3D.new()
+			arc.name = "BrokenPanelArc"
+			arc.position = p + Vector3(1.5, 0.0, 1.2)
+			root.add_child(arc)
+			add_box_visual(arc, Vector3(2.4, 0.12, 1.5), Vector3(0, 0.72, 0), Color(0.1, 0.2, 0.42), 0.2, Vector3(deg_to_rad(-26), 0, 0))
+			add_box_visual(arc, Vector3(0.05, 0.6, 0.05), Vector3(0.3, 1.05, 0), Color(0.55, 0.85, 1.0), 2.2)
+			add_sphere_visual(arc, 0.12, Vector3(0.3, 1.36, 0), Color(0.55, 0.85, 1.0), 2.0)
+			n += 1
+	elif region_id == "wind_slope":
+		# 远景风机剪影（纯视觉，不加碰撞，避免与 colliders.json 冲突）
+		for sx in [-18.0, 17.0]:
+			var t := Node3D.new()
+			t.name = "TurbineSilhouette"
+			t.position = Vector3(sx, 0.0, -14.0)
+			root.add_child(t)
+			add_cylinder_visual(t, 0.22, 6.4, Vector3(0, 3.2, 0), Color(0.8, 0.86, 0.89))
+			add_sphere_visual(t, 0.34, Vector3(0, 6.4, 0), Color(0.3, 0.42, 0.48))
+			for i in 3:
+				var ang: float = TAU * float(i) / 3.0
+				add_box_visual(t, Vector3(0.24, 2.6, 0.06),
+					Vector3(cos(ang) * 1.1, 6.4 + sin(ang) * 1.1, 0.25),
+					Color(0.88, 0.93, 0.95), 0.0, Vector3(0, 0, ang - PI * 0.5))
+			n += 1
+	return n
 
 
 # =====================================================================

@@ -9,9 +9,10 @@
 做法：
   1. 读 GLB（JSON + BIN）
   2. 计算每个节点的世界矩阵（TRS，逐层累乘）
-  3. 对每个 primitive 的每个三角形，用世界坐标三角心判断归属区域（Voronoi）
-  4. 重建顶点（只保留被引用的顶点）、重建索引、丢弃未用的贴图/材质
-  5. 把顶点变换烘焙到世界坐标，节点不再带变换（平铺输出）
+  3. 剔除与故事背景冲突的军机素材（名单见 tools/island_assets.py）
+  4. 对每个 primitive 的每个三角形，用世界坐标三角心判断归属区域（Voronoi）
+  5. 重建顶点（只保留被引用的顶点）、重建索引、丢弃未用的贴图/材质
+  6. 把顶点变换烘焙到世界坐标，节点不再带变换（平铺输出）
 
 用法：
     python tools/slice_island.py --src assets/models/island/qingyu_island_full.glb \
@@ -26,6 +27,8 @@ import struct
 from pathlib import Path
 
 import numpy as np
+
+from island_assets import AIRCRAFT_MATERIALS
 
 try:
     from PIL import Image as _PILImage
@@ -450,6 +453,7 @@ def main():
     y_samples = {rid: [] for rid in ids}
 
     total_tris = 0
+    skipped_aircraft = {"prims": 0, "tris": 0}
     for ni, n in enumerate(nodes):
         if "mesh" not in n:
             continue
@@ -461,6 +465,14 @@ def main():
         mesh = meshes[n["mesh"]]
         nm = n.get("name", f"node{ni}")
         for pi, pr in enumerate(mesh["primitives"]):
+            # 与故事背景冲突的军机素材（3d66 素材包夹带的战斗机 / 运输机编队），
+            # 名单见 tools/island_assets.py；与 tools/island_cleanup.py 保持一致，
+            # 保证「重切整岛」和「就地清理 region GLB」两种入口结果相同。
+            mi = pr.get("material")
+            if mi is not None and j["materials"][mi].get("name", "") in AIRCRAFT_MATERIALS:
+                skipped_aircraft["prims"] += 1
+                skipped_aircraft["tris"] += int(j["accessors"][pr["indices"]]["count"] // 3)
+                continue
             pos = read_accessor(j, binc, pr["attributes"]["POSITION"]).astype(np.float64)
             wpos = pos @ R.T + t
             idx = read_accessor(j, binc, pr["indices"]).reshape(-1).astype(np.int64)
@@ -580,6 +592,8 @@ def main():
         encoding="utf-8",
     )
     print(f"\n总三角形 {total_tris}，输出 {len(ids)} 个区域 GLB 到 {out_dir}")
+    print(f"已剔除军机素材 {skipped_aircraft['prims']} 个 primitive / "
+          f"{skipped_aircraft['tris']} 三角形（名单：tools/island_assets.py）")
     return 0
 
 

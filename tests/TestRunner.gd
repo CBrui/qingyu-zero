@@ -757,6 +757,34 @@ func _test_integration() -> void:
 			sky_ok = true
 	_check(sky_ok, "环境使用程序化天空（按区域配色的天顶 / 地平线）")
 	_check(_points_clear(dock_lvl).is_empty(), "码头玩法点位均不在障碍盒内", str(_points_clear(dock_lvl)))
+	# ---- 地图细节：军机清掉后原位补能源检修设施 + 导向光带 / 箭头 / 岸线警示灯 ----
+	var report_f := FileAccess.open("res://assets/models/island/regions/cleanup_report.json", FileAccess.READ)
+	var report: Dictionary = {}
+	if report_f != null:
+		var rp = JSON.parse_string(report_f.get_as_text())
+		if rp is Dictionary:
+			report = rp
+	_check(not report.is_empty() and int(report.get("tris_removed_total", 0)) == 638175,
+		"清理报告累计剔除 638175 个军机三角形（喷气战斗机 / 运输机 / 直升机编队）", str(report.get("tris_removed_total", 0)))
+	_check(int(report.get("regions", {}).get("nest", {}).get("prims_removed", 0)) == 21,
+		"岛心 21 个军机材质部件已从地形 GLB 剔除")
+	_check(int(report.get("regions", {}).get("dock", {}).get("prims_removed", 0)) == 7,
+		"码头 7 个战斗机材质部件已从地形 GLB 剔除")
+	var md: Node = dock_lvl.get("map_details")
+	var st: Dictionary = dock_lvl.get("map_detail_stats")
+	_check(md != null and md.name == "MapDetails", "每关生成 MapDetails 地图细节容器")
+	_check(int(st.get("pads", 0)) == 1, "码头战斗机原位补 1 处能源检修平台", str(st))
+	_check(int(st.get("guides", 0)) >= 5, "出生点到首个任务地标有导向光带 + 地面箭头", str(st.get("guides", 0)))
+	_check(int(st.get("shore_lights", 0)) >= 3, "岸线按碰撞围墙布置警示灯", str(st.get("shore_lights", 0)))
+	_check(int(st.get("flavor", 0)) >= 1, "码头补上运维艇（4.2 场景美术）", str(st.get("flavor", 0)))
+	var pad: Node = md.find_child("ServicePad_jet_0", true, false) if md != null else null
+	_check(pad != null and _approx(pad.position.x, 0.29, 0.05) and _approx(pad.position.z, 2.22, 0.05),
+		"检修平台落在清理报告记录的军机原位坐标", str(pad.position) if pad != null else "none")
+	var detail_bodies: int = 0
+	if md != null:
+		for c in md.find_children("*", "StaticBody3D", true, false):
+			detail_bodies += 1
+	_check(md != null and detail_bodies == 0, "地图细节是纯视觉（无碰撞体，不破坏 BFS 可达性校核）", str(detail_bodies))
 	# 玩家向东撞码头大厅（障碍 x 6..16, z -3..3）→ 停在墙外
 	player.global_position = Vector3(3.5, 0.05, 0.0)
 	player.velocity = Vector3.ZERO
@@ -954,8 +982,8 @@ func _test_integration() -> void:
 	await _main.go_to_region("storage_core", "start")
 	await _frames(6)
 	var sc: Node = _main.current_level
-	_check(int(sc.collider_stats.get("obstacles", 0)) == 60 and int(sc.collider_stats.get("shore", 0)) == 38, "储能站核心障碍 60 / 岸线 38", str(sc.collider_stats))
-	_check(sc.island_collision != null and sc.island_collision.get_child_count() == 98, "储能站核心碰撞体 98 个", str(sc.island_collision.get_child_count()) if sc.island_collision != null else "none")
+	_check(int(sc.collider_stats.get("obstacles", 0)) == 59 and int(sc.collider_stats.get("shore", 0)) == 38, "储能站核心障碍 59 / 岸线 38（剔除军机后重算）", str(sc.collider_stats))
+	_check(sc.island_collision != null and sc.island_collision.get_child_count() == 97, "储能站核心碰撞体 97 个", str(sc.island_collision.get_child_count()) if sc.island_collision != null else "none")
 	_check(_points_clear(sc).is_empty(), "储能站核心玩法点位均不在障碍盒内", str(_points_clear(sc)))
 	var sc_sea_mat: Material = sc.sea.material_override
 	var overridden: int = 0
@@ -980,7 +1008,9 @@ func _test_integration() -> void:
 			boss = e
 	_check(boss != null, "岛心生成 Boss 污染母巢")
 	_check(_points_clear(_main.current_level).is_empty(), "岛心玩法点位均不在障碍盒内", str(_points_clear(_main.current_level)))
-	_check(int(_main.current_level.collider_stats.get("obstacles", 0)) == 41 and int(_main.current_level.collider_stats.get("shore", 0)) == 47, "岛心障碍 41 / 岸线 47", str(_main.current_level.collider_stats))
+	_check(int(_main.current_level.collider_stats.get("obstacles", 0)) == 38 and int(_main.current_level.collider_stats.get("shore", 0)) == 47, "岛心障碍 38 / 岸线 47（剔除运输机后重算）", str(_main.current_level.collider_stats))
+	var nest_st: Dictionary = _main.current_level.get("map_detail_stats")
+	_check(int(nest_st.get("pads", 0)) == 2, "岛心 2 处军机原位补上能源检修平台", str(nest_st))
 	_check(boss != null and String(boss.state) == "SHIELDED" and boss.nodes.size() == 3, "Boss 初始为过载护盾 + 3 个泄能节点")
 	var bhp: float = boss.hp
 	_reset_sfx_counts()

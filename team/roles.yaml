@@ -320,6 +320,14 @@ configs:
     owner: lead
     purpose: 整岛坐标换算 / 1m 陆地栅格 / 0.5m BFS 可达性校核 / 生成 missions.json
     when: 岛屿切区或地形碰撞数据更新后重跑
+  - path: tools/island_assets.py
+    owner: lead
+    purpose: 与故事背景冲突的素材名单（3d66 素材包串入的军机），切区与清理共用
+    when: 换岛模型或发现新串入素材时更新
+  - path: tools/island_cleanup.py
+    owner: lead
+    purpose: 就地清理 region GLB 军机、以 git 基准生成 cleanup_report.json（替换装饰坐标源）
+    when: 名单更新后跑；--check 体检、--report-from-git 重建报告
   - path: project.godot
     owner: lead
     purpose: 工程配置、输入映射、Autoload 注册
