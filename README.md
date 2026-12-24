@@ -19,7 +19,8 @@
 - 引擎 Godot 4.8（Forward+），不依赖外部美术资源：角色 / 怪物 / 场景全部用基础几何体 + 发光材质搭灰盒，配色遵循「污染 vs 净化」（青蓝净化区 / 暗红锈橙污染区 / 金色可拾取）。
 - 数据驱动：怪物、装备、升级、区域全部读 `data/*.json`，改数值不用动代码。
 - 武器系统：4 把武器（标准电能工具 / 脉冲电刃 / 过载电矛 / 净化重锤），`1`–`4` 选槽位、`Q` 快速切换；HUD 右侧「当前装备」面板实时显示武器 / 盔甲 / 靴子属性，底部武器栏高亮当前槽位。
-- 自动化测试 106 项全过：伤害公式、升级曲线、装备与武器加成、武器切换、HUD 实时属性、区域解锁、掉落、关卡生成、人物碰撞、Hitbox 命中、区域净化与门解锁、芯片拾取、死亡重试、信标传送、Boss 三节点破盾、结局。
+- 所有敌人（3 种普通怪 + Boss + 3 个泄能节点）头顶均有跟随相机朝向的血条，受伤即时缩短，死亡自动隐藏。
+- 自动化测试 125 项全过：伤害公式、升级曲线、装备与武器加成、武器切换、HUD 实时属性、区域解锁、掉落、关卡生成、人物碰撞、Hitbox 命中、区域净化与门解锁、芯片拾取、死亡重试、信标传送、Boss 三节点破盾、敌人头顶血条（含泄能节点）、结局。
 
 **运行**
 
@@ -27,7 +28,7 @@
 # 用编辑器打开（或 Godot 4.8 导入工程后按 F5）
 godot --path .
 
-# 无头自动化测试（106 项）
+# 无头自动化测试（125 项）
 godot --headless --path . res://tests/TestRunner.tscn
 ```
 
@@ -115,7 +116,7 @@ qingyu-zero/
 │   └── 资源清单.md                   # 资产来源、作者、许可证登记
 ├── tests/
 │   ├── 测试记录.md                   # T1–T7 + 边界用例执行记录
-│   ├── TestRunner.tscn / .gd        # 无头自动化测试（106 项）
+│   ├── TestRunner.tscn / .gd        # 无头自动化测试（125 项）
 │   └── Capture.tscn / .gd           # 开发用截图脚本
 └── tools/
     ├── validate_config.py           # 校验 data/*.json 与分工配置
@@ -157,7 +158,7 @@ cd qingyu-zero
 
 python tools/validate_config.py                 # 校验数值表与分工配置（只用标准库）
 godot --path .                                  # 运行初版原型（Godot 4.8）
-godot --headless --path . res://tests/TestRunner.tscn   # 无头自动化测试（106 项）
+godot --headless --path . res://tests/TestRunner.tscn   # 无头自动化测试（125 项）
 ```
 
 1. 读一遍 `docs/` 里的两份文档，再打开 [`team/roles.yaml`](team/roles.yaml) 找到自己的角色。

@@ -32,6 +32,13 @@ var _spawn_pos: Vector3
 var _flash_timer: float = 0.0
 var _flashing: bool = false
 
+# 头顶 3D 血条（子类可覆盖宽度与高度；hp_bar_y < 0 时按体型自动计算）
+var hp_bar_width: float = 1.5
+var hp_bar_y: float = -1.0
+var _hp_bar: Node3D
+var _hp_fill: MeshInstance3D
+var _hp_fill_mat: StandardMaterial3D
+
 
 func setup(id: String, region: String = "") -> void:
 	enemy_id = id
@@ -44,6 +51,7 @@ func setup(id: String, region: String = "") -> void:
 	defense = float(def.get("defense", 0.0))
 	speed = float(def.get("speed", 1.0))
 	exp_reward = int(def.get("exp_reward", 0))
+	_update_hp_bar()
 
 
 func _ready() -> void:
@@ -56,6 +64,7 @@ func _ready() -> void:
 	_build_collision()
 	_build_visual()
 	_build_hurtbox()
+	_build_hp_bar()
 	player = get_tree().get_first_node_in_group("player")
 
 
@@ -87,6 +96,46 @@ func _build_visual() -> void:
 	add_child(_visual)
 
 
+func _build_hp_bar() -> void:
+	_hp_bar = Node3D.new()
+	_hp_bar.name = "HPBar"
+	var y: float = hp_bar_y if hp_bar_y >= 0.0 else (hurt_center_y + hurt_radius + 0.55)
+	_hp_bar.position = Vector3(0, y, 0)
+	add_child(_hp_bar)
+
+	# 背景条（深色薄盒，不透明无光照，确保任何角度可见）
+	var bg := MeshInstance3D.new()
+	var bg_mesh := BoxMesh.new()
+	bg_mesh.size = Vector3(hp_bar_width + 0.12, 0.2, 0.04)
+	var bg_mat := StandardMaterial3D.new()
+	bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bg_mat.albedo_color = Color(0.05, 0.04, 0.08)
+	bg_mesh.material = bg_mat
+	bg.mesh = bg_mesh
+	_hp_bar.add_child(bg)
+
+	# 前景条（血量，从左向右缩短，稍微前移避免与背景重叠）
+	_hp_fill = MeshInstance3D.new()
+	var fill_mesh := BoxMesh.new()
+	fill_mesh.size = Vector3(hp_bar_width, 0.13, 0.06)
+	_hp_fill_mat = StandardMaterial3D.new()
+	_hp_fill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_hp_fill_mat.albedo_color = Color(0.95, 0.26, 0.22)
+	fill_mesh.material = _hp_fill_mat
+	_hp_fill.mesh = fill_mesh
+	_hp_fill.position = Vector3(0, 0.0, -0.03)
+	_hp_bar.add_child(_hp_fill)
+	_update_hp_bar()
+
+
+func _update_hp_bar() -> void:
+	if _hp_fill == null or max_hp <= 0.0:
+		return
+	var ratio: float = clampf(hp / max_hp, 0.0, 1.0)
+	_hp_fill.scale.x = maxf(ratio, 0.0001)
+	_hp_fill.position.x = hp_bar_width * (1.0 - ratio) * 0.5
+
+
 # =====================================================================
 # 通用：受击 / 死亡 / 飘字闪烁
 # =====================================================================
@@ -104,6 +153,7 @@ func take_damage(amount: int, is_crit: bool = false, _source: Node = null) -> vo
 		return
 	var final_damage: int = modify_incoming_damage(amount)
 	hp -= float(final_damage)
+	_update_hp_bar()
 	_flash_timer = 0.12
 	_flashing = true
 	var color := Color(1.0, 0.86, 0.25) if is_crit else Color(1.0, 1.0, 1.0)
@@ -117,6 +167,8 @@ func die() -> void:
 	if dead:
 		return
 	dead = true
+	if _hp_bar != null:
+		_hp_bar.visible = false
 	var drops: Array = DropSystem.roll(def, GameState.rng, GameState.dropped_once)
 	DropSystem.spawn_drops(get_parent(), global_position, drops, exp_reward)
 	# 无掉落表的敌人（Boss）直接结算经验
@@ -134,6 +186,10 @@ func _process(delta: float) -> void:
 		if _flash_timer <= 0.0 and _flashing:
 			_flashing = false
 			_visual.scale = Vector3.ONE
+	if _hp_bar != null and _hp_bar.visible:
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			_hp_bar.look_at(cam.global_position)
 
 
 # =====================================================================

@@ -21,6 +21,7 @@ func _ready() -> void:
 	_test_regions()
 	_test_drops()
 	await _test_integration()
+	await _test_hp_bar()
 	print("-".repeat(60))
 	print("通过 %d 项，失败 %d 项" % [passed, failed])
 	print("RESULT: " + ("ALL PASS" if failed == 0 else "FAILED"))
@@ -57,6 +58,48 @@ func _tap_key(code: int) -> void:
 	await _frames(4)
 	Input.parse_input_event(_key_event(code, false))
 	await _frames(2)
+
+
+# =====================================================================
+# 敌人头顶血条测试
+# =====================================================================
+
+func _test_hp_bar() -> void:
+	for id in ["drone", "wisp", "capacitor_beast", "nest_boss"]:
+		var e = load("res://scripts/enemies/" + {
+			"drone": "Drone", "wisp": "Wisp", "capacitor_beast": "CapacitorBeast", "nest_boss": "NestBoss"
+		}[id] + ".gd").new()
+		get_tree().root.add_child(e)
+		e.setup(id)
+		await _frames(1)
+		var bar: Node = e.get_node_or_null("HPBar")
+		_check(bar != null and bar.visible, "怪「%s」有可见头顶血条" % id)
+		var fill: MeshInstance3D = bar.get_child(1) if bar != null else null
+		_check(fill != null and _approx(fill.scale.x, 1.0), "怪「%s」满血时血条填满" % id)
+		var old_hp: float = e.hp
+		var dmg: int = max(1, int(old_hp * 0.5))
+		e.take_damage(dmg)
+		var expect: float = clampf(e.hp / e.max_hp, 0.0, 1.0)
+		_check(fill != null and _approx(fill.scale.x, expect, 0.02), "怪「%s」受伤后血条按血量缩短" % id)
+		e.free_on_death = true
+		e.take_damage(999999)
+		await _frames(1)
+		_check(bar == null or not bar.visible or not is_instance_valid(e), "怪「%s」死亡后隐藏血条" % id)
+		if is_instance_valid(e):
+			e.queue_free()
+	# 泄能节点血条
+	var n = load("res://scripts/enemies/EnergyNode.gd").new()
+	get_tree().root.add_child(n)
+	n.setup(60.0, 0.0)
+	await _frames(1)
+	var nbar: Node = n.get_node_or_null("HPBar")
+	_check(nbar != null and nbar.visible, "Boss 泄能节点有可见血条")
+	var nfill: MeshInstance3D = nbar.get_child(1) if nbar != null else null
+	n.take_damage(30)
+	_check(nfill != null and _approx(nfill.scale.x, 0.5, 0.02), "泄能节点受伤后血条缩短")
+	n.reset_node()
+	_check(nfill != null and _approx(nfill.scale.x, 1.0, 0.02), "泄能节点重置后血条回满")
+	n.queue_free()
 
 
 # =====================================================================

@@ -14,6 +14,8 @@ var _visual: Node3D
 var _core_mat: StandardMaterial3D
 var _flash_timer: float = 0.0
 var _t: float = 0.0
+var _hp_bar: Node3D
+var _hp_fill: MeshInstance3D
 
 
 func setup(hp_value: float, def_value: float, radius: float = 1.25) -> void:
@@ -21,6 +23,7 @@ func setup(hp_value: float, def_value: float, radius: float = 1.25) -> void:
 	hp = hp_value
 	defense = def_value
 	hurt_radius = radius
+	_update_hp_bar()
 
 
 func _ready() -> void:
@@ -64,6 +67,46 @@ func _ready() -> void:
 	hb.add_child(cs)
 	add_child(hb)
 
+	_build_hp_bar()
+
+
+func _build_hp_bar() -> void:
+	var bar_width := 1.1
+	_hp_bar = Node3D.new()
+	_hp_bar.name = "HPBar"
+	_hp_bar.position = Vector3(0, 2.9, 0)
+	add_child(_hp_bar)
+
+	var bg := MeshInstance3D.new()
+	var bg_mesh := BoxMesh.new()
+	bg_mesh.size = Vector3(bar_width + 0.12, 0.18, 0.04)
+	var bg_mat := StandardMaterial3D.new()
+	bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bg_mat.albedo_color = Color(0.05, 0.04, 0.08)
+	bg_mesh.material = bg_mat
+	bg.mesh = bg_mesh
+	_hp_bar.add_child(bg)
+
+	_hp_fill = MeshInstance3D.new()
+	var fill_mesh := BoxMesh.new()
+	fill_mesh.size = Vector3(bar_width, 0.12, 0.06)
+	var fill_mat := StandardMaterial3D.new()
+	fill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fill_mat.albedo_color = Color(1.0, 0.62, 0.2)
+	fill_mesh.material = fill_mat
+	_hp_fill.mesh = fill_mesh
+	_hp_fill.position = Vector3(0, 0, -0.03)
+	_hp_bar.add_child(_hp_fill)
+	_update_hp_bar()
+
+
+func _update_hp_bar() -> void:
+	if _hp_fill == null or max_hp <= 0.0:
+		return
+	var ratio: float = clampf(hp / max_hp, 0.0, 1.0)
+	_hp_fill.scale.x = maxf(ratio, 0.0001)
+	_hp_fill.position.x = 1.1 * (1.0 - ratio) * 0.5
+
 
 func get_defense() -> float:
 	return defense
@@ -73,6 +116,7 @@ func take_damage(amount: int, is_crit: bool = false, _source: Node = null) -> vo
 	if dead:
 		return
 	hp -= float(amount)
+	_update_hp_bar()
 	_flash_timer = 0.12
 	var color := Color(1.0, 0.86, 0.25) if is_crit else Color(1.0, 0.9, 0.75)
 	var text: String = str(amount) + ("!" if is_crit else "")
@@ -80,6 +124,8 @@ func take_damage(amount: int, is_crit: bool = false, _source: Node = null) -> vo
 	if hp <= 0.0:
 		dead = true
 		visible = false
+		if _hp_bar != null:
+			_hp_bar.visible = false
 		destroyed.emit(self)
 
 
@@ -87,6 +133,9 @@ func reset_node() -> void:
 	dead = false
 	hp = max_hp
 	visible = true
+	if _hp_bar != null:
+		_hp_bar.visible = true
+	_update_hp_bar()
 
 
 func _process(delta: float) -> void:
@@ -95,6 +144,10 @@ func _process(delta: float) -> void:
 	_t += delta
 	_visual.rotation.y += delta * 1.2
 	_visual.position.y = sin(_t * 2.4) * 0.12
+	if _hp_bar != null and _hp_bar.visible:
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			_hp_bar.look_at(cam.global_position)
 	if _flash_timer > 0.0:
 		_flash_timer -= delta
 		_visual.scale = Vector3.ONE * 1.15

@@ -41,6 +41,8 @@ func _ready() -> void:
 	collision_radius = 1.7
 	collision_height = 3.2
 	collision_center_y = 1.6
+	hp_bar_width = 3.6
+	hp_bar_y = 6.4
 	free_on_death = false
 	shield_reduction = float(params.get("shield_damage_reduction", 0.9))
 	node_hp = float(params.get("node_hp", 60.0))
@@ -261,6 +263,8 @@ func die() -> void:
 		return
 	dead = true
 	state = STATE_DEFEATED
+	if _hp_bar != null:
+		_hp_bar.visible = false
 	# 尸体不再阻挡玩家
 	collision_layer = 0
 	collision_mask = 0
