@@ -8,7 +8,7 @@
 
 | 日期 | 使用人 / 角色 | AI 工具及版本 | 任务 | 关键提示词（摘要） | 产出 / 修改的文件 | 验证方式 | 讲解人 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-24 | 主程 | WorkBuddy（AI 助手） | 生成初版可玩原型（五区 + 三怪 + Boss 破盾 + UI + 测试） | 「按技术文档 1–5 章实现 Godot 4.8 初版：GameState 单例、数据驱动 data/*.json、三怪 AI、Boss 三节点破盾、死亡重试、T1–T7 测试」 | `scripts/`、`scenes/`、`project.godot`、`tests/TestRunner.gd` 等 | 无头自动化测试 187 项全过；Vulkan 实机截图核对五区画面与中文字体 | 待填 |
+| 2026-12-24 | 主程 | WorkBuddy（AI 助手） | 生成初版可玩原型（五区 + 三怪 + Boss 破盾 + UI + 测试） | 「按技术文档 1–5 章实现 Godot 4.8 初版：GameState 单例、数据驱动 data/*.json、三怪 AI、Boss 三节点破盾、死亡重试、T1–T7 测试」 | `scripts/`、`scenes/`、`project.godot`、`tests/TestRunner.gd` 等 | 无头自动化测试 194 项全过；Vulkan 实机截图核对五区画面与中文字体 | 待填 |
 | 示例 | 待填 / 程序 | 待填 | 生成伤害计算初稿 | 「按 max(1, 攻击×倍率−防御) 写 GDScript，含暴击与命中判定」 | `scripts/combat/DamageCalculator.gd` | 手算 3 组数值对照 + 实机跑 T4 | 待填 |
 
 ## 验证方式参考

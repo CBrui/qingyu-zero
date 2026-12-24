@@ -5,6 +5,9 @@ class_name EnergyNode
 
 signal destroyed(node: Node)
 
+## 与敌人 / 角色同比例（×1.5）
+const MODEL_SCALE := 1.5
+
 var max_hp: float = 60.0
 var hp: float = 60.0
 var defense: float = 0.0
@@ -29,6 +32,7 @@ func setup(hp_value: float, def_value: float, radius: float = 1.25) -> void:
 func _ready() -> void:
 	add_to_group("damageable")
 	_visual = Node3D.new()
+	_visual.scale = Vector3.ONE * MODEL_SCALE
 	add_child(_visual)
 	# 基座 + 发光核心
 	var base := MeshInstance3D.new()
@@ -61,9 +65,9 @@ func _ready() -> void:
 	hb.target = self
 	var cs := CollisionShape3D.new()
 	var sph := SphereShape3D.new()
-	sph.radius = hurt_radius
+	sph.radius = hurt_radius * MODEL_SCALE
 	cs.shape = sph
-	cs.position = Vector3(0, 1.4, 0)
+	cs.position = Vector3(0, 1.4 * MODEL_SCALE, 0)
 	hb.add_child(cs)
 	add_child(hb)
 
@@ -71,10 +75,10 @@ func _ready() -> void:
 
 
 func _build_hp_bar() -> void:
-	var bar_width := 1.1
+	var bar_width := 1.1 * MODEL_SCALE
 	_hp_bar = Node3D.new()
 	_hp_bar.name = "HPBar"
-	_hp_bar.position = Vector3(0, 2.9, 0)
+	_hp_bar.position = Vector3(0, 2.9 * MODEL_SCALE, 0)
 	add_child(_hp_bar)
 
 	var bg := MeshInstance3D.new()
@@ -105,7 +109,7 @@ func _update_hp_bar() -> void:
 		return
 	var ratio: float = clampf(hp / max_hp, 0.0, 1.0)
 	_hp_fill.scale.x = maxf(ratio, 0.0001)
-	_hp_fill.position.x = 1.1 * (1.0 - ratio) * 0.5
+	_hp_fill.position.x = 1.1 * MODEL_SCALE * (1.0 - ratio) * 0.5
 
 
 func get_defense() -> float:
@@ -120,7 +124,7 @@ func take_damage(amount: int, is_crit: bool = false, _source: Node = null) -> vo
 	_flash_timer = 0.12
 	var color := Color(1.0, 0.86, 0.25) if is_crit else Color(1.0, 0.9, 0.75)
 	var text: String = str(amount) + ("!" if is_crit else "")
-	FloatingText.spawn(get_parent(), global_position + Vector3(0, 3.0, 0), text, color, 46 if is_crit else 38)
+	FloatingText.spawn(get_parent(), global_position + Vector3(0, 4.6, 0), text, color, 46 if is_crit else 38)
 	if hp <= 0.0:
 		dead = true
 		visible = false
@@ -150,6 +154,6 @@ func _process(delta: float) -> void:
 			_hp_bar.look_at(cam.global_position)
 	if _flash_timer > 0.0:
 		_flash_timer -= delta
-		_visual.scale = Vector3.ONE * 1.15
+		_visual.scale = Vector3.ONE * (MODEL_SCALE * 1.15)
 		if _flash_timer <= 0.0:
-			_visual.scale = Vector3.ONE
+			_visual.scale = Vector3.ONE * MODEL_SCALE

@@ -500,7 +500,7 @@ func _test_integration() -> void:
 	var drone_scene: PackedScene = load("res://scenes/enemies/Drone.tscn")
 	var d1: Node = drone_scene.instantiate()
 	d1.setup("drone", "dock")
-	d1.position = Vector3(0, 0, 2.5)
+	d1.position = Vector3(0, 0, 3.4)
 	_main.current_level.add_child(d1)
 	var d2: Node = drone_scene.instantiate()
 	d2.setup("drone", "dock")
@@ -514,15 +514,45 @@ func _test_integration() -> void:
 	Input.action_release("move_forward")
 	await _frames(4)
 	var sep_p1: float = Vector2(player.global_position.x - d1.global_position.x, player.global_position.z - d1.global_position.z).length()
-	_check(sep_p1 >= 0.7 and player.global_position.z > d1.global_position.z + 0.5, "玩家被敌人身体挡住，不能穿模",
+	_check(sep_p1 >= 1.1 and player.global_position.z > d1.global_position.z + 1.0, "玩家被敌人身体挡住，不能穿模",
 		"玩家 z=%.2f 敌① z=%.2f 间距=%.2f" % [player.global_position.z, d1.global_position.z, sep_p1])
 	var sep_12: float = Vector2(d1.global_position.x - d2.global_position.x, d1.global_position.z - d2.global_position.z).length()
-	_check(sep_12 >= 0.7, "敌人之间互相阻挡（不重叠）", "间距=%.2f" % sep_12)
+	_check(sep_12 >= 1.0, "敌人之间互相阻挡（不重叠）", "间距=%.2f" % sep_12)
 	var sep_p2: float = Vector2(player.global_position.x - d2.global_position.x, player.global_position.z - d2.global_position.z).length()
-	_check(sep_p2 >= 0.7, "第二只敌人也无法挤进玩家身体", "间距=%.2f" % sep_p2)
+	_check(sep_p2 >= 1.1, "第二只敌人也无法挤进玩家身体", "间距=%.2f" % sep_p2)
 	d1.queue_free()
 	d2.queue_free()
 	await _frames(4)
+
+	# 体型与碰撞模型（×1.5）：玩家胶囊 / 敌人碰撞与受击盒 / 交互半径
+	var pcol: CollisionShape3D = null
+	for c in player.get_children():
+		if c is CollisionShape3D and c.shape is CapsuleShape3D:
+			pcol = c
+	_check(pcol != null and _approx((pcol.shape as CapsuleShape3D).radius, 0.675) and _approx((pcol.shape as CapsuleShape3D).height, 2.55),
+		"玩家碰撞胶囊 ×1.5（半径 0.675 · 高 2.55）", str((pcol.shape as CapsuleShape3D).radius) if pcol != null else "none")
+	_check(pcol != null and _approx(pcol.position.y, 1.275), "玩家碰撞胶囊中心随体型抬高（y=1.275）", str(pcol.position.y) if pcol != null else "none")
+	var drone_probe: Node = load("res://scenes/enemies/Drone.tscn").instantiate()
+	_main.current_level.add_child(drone_probe)
+	drone_probe.setup("drone", "dock")
+	await _frames(2)
+	var dcol: CollisionShape3D = null
+	var dhurt: SphereShape3D = null
+	for c in drone_probe.get_children():
+		if c is CollisionShape3D and c.shape is CapsuleShape3D:
+			dcol = c
+		if c is Hurtbox:
+			for hc in c.get_children():
+				if hc is CollisionShape3D and hc.shape is SphereShape3D:
+					dhurt = hc.shape
+	_check(dcol != null and _approx((dcol.shape as CapsuleShape3D).radius, 0.6) and _approx((dcol.shape as CapsuleShape3D).height, 1.8),
+		"无人机碰撞胶囊 ×1.5（半径 0.6 · 高 1.8）", str((dcol.shape as CapsuleShape3D).radius) if dcol != null else "none")
+	_check(dhurt != null and _approx(dhurt.radius, 1.275), "无人机受击盒半径 ×1.5（1.275）", str(dhurt.radius) if dhurt != null else "none")
+	_check(_approx(drone_probe._visual.scale.x, 1.5), "敌人外观整体缩放 ×1.5", str(drone_probe._visual.scale.x))
+	drone_probe.queue_free()
+	await _frames(2)
+	_check(_approx(player.skill_radius, 6.5), "净化脉冲范围 ×1.5（6.5m）", str(player.skill_radius))
+	_check(_main.current_level.power_node != null and _approx(_main.current_level.power_node.radius, 4.0), "能源节点交互半径 ×1.5（4.0m）", str(_main.current_level.power_node.radius))
 
 	print("\n== 集成：进入下一关的三项条件（码头：能源节点） ==")
 	var dock_level: Node = _main.current_level

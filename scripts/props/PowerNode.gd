@@ -8,7 +8,7 @@ signal restarted(node: Node)
 const FONT_PATH := "res://assets/ui/default_font.tres"
 
 var region_id: String = ""
-var radius: float = 2.9
+var radius: float = 4.0
 var is_on: bool = false
 var _t: float = 0.0
 var _core_mat: StandardMaterial3D
@@ -23,6 +23,8 @@ func setup(rid: String) -> void:
 
 func _ready() -> void:
 	add_to_group("interactables")
+	# 与角色同比例（×1.5）：基座约 1.8m、总高约 5.5m
+	scale = Vector3.ONE * 1.5
 	is_on = GameState.is_node_restarted(region_id)
 
 	var dark := StandardMaterial3D.new()

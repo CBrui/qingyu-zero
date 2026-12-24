@@ -62,6 +62,13 @@ REGION_ORDER = list(REGION_CENTERS.keys())
 # 只保留「岛 + 少量近海」的范围（超出部分丢弃，避免每区背着一整片远海）
 CLIP = {"xmin": -400.0, "xmax": 1480.0, "zmin": -580.0, "zmax": 780.0}
 
+# 全岛统一缩放（原始 1 单位 → 米）：同一座岛同一比例，五个区的建筑/地形大小一致。
+# 取 dock 陆地长边 501.8 单位 → 48.0m（= 关卡场地宽度）。meta 里的 center / ground_y
+# 都按「陆地」（去掉海面与海底）计算，详见 tools/island_meta.py。
+LAND_SCALE = 0.09566
+LAND_MIN_Y = 9.5                 # 模型单位下的水位（海面平面 y≈10.0–11.2）
+FLAT_WATER_MAX_THICKNESS = 2.0   # 厚度 ≤2 且整片在水位附近 → 视为平铺海面
+
 
 # ----------------------------------------------------------------------------
 # 读取
@@ -438,9 +445,9 @@ def main():
     builders = {rid: RegionBuilder(j, binc, rid) for rid in ids}
     # 每区顶点 Y/XZ 范围统计（用于关卡摆放）
     bounds = {rid: {"xmin": 1e18, "xmax": -1e18, "ymin": 1e18, "ymax": -1e18, "zmin": 1e18, "zmax": -1e18} for rid in ids}
+    land_bounds = {rid: {"xmin": 1e18, "xmax": -1e18, "zmin": 1e18, "zmax": 1e18} for rid in ids}
+    land_pts = {rid: [] for rid in ids}
     y_samples = {rid: [] for rid in ids}
-    # 关卡场地可用跨度（米）：把每区最长边缩到 TARGET_SPAN
-    TARGET_SPAN = 46.0
 
     total_tris = 0
     for ni, n in enumerate(nodes):
@@ -510,6 +517,20 @@ def main():
                 if len(new_pos) > 0:
                     step = max(1, len(new_pos) // 2000)
                     y_samples[rid].append(new_pos[::step, 1])
+                    # 陆地判定：去掉海底（最高点低于水位）与平铺海面（薄片且在水位附近）
+                    py_min = float(new_pos[:, 1].min())
+                    py_max = float(new_pos[:, 1].max())
+                    is_seafloor = py_max < LAND_MIN_Y
+                    is_flat_water = (py_max - py_min) <= FLAT_WATER_MAX_THICKNESS and py_min >= LAND_MIN_Y
+                    if not is_seafloor and not is_flat_water:
+                        lp = new_pos[new_pos[:, 1] >= LAND_MIN_Y]
+                        if len(lp):
+                            land_pts[rid].append(lp)
+                            lb = land_bounds[rid]
+                            lb["xmin"] = min(lb["xmin"], float(lp[:, 0].min()))
+                            lb["xmax"] = max(lb["xmax"], float(lp[:, 0].max()))
+                            lb["zmin"] = min(lb["zmin"], float(lp[:, 2].min()))
+                            lb["zmax"] = max(lb["zmax"], float(lp[:, 2].max()))
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -523,14 +544,32 @@ def main():
         b = bounds[rid]
         span_x = b["xmax"] - b["xmin"]
         span_z = b["zmax"] - b["zmin"]
-        scale = TARGET_SPAN / max(span_x, span_z)
         ys = np.concatenate(y_samples[rid]) if y_samples[rid] else np.array([0.0])
-        st["scale"] = round(scale, 5)          # 关卡里用：缩放后最长边走 46 米
-        st["center_x"] = round((b["xmin"] + b["xmax"]) * 0.5, 1)
-        st["center_z"] = round((b["zmin"] + b["zmax"]) * 0.5, 1)
-        st["y_median"] = round(float(np.median(ys)), 1)  # 陆地表面高度（缩放前）
+        lb = land_bounds[rid]
+        land_cx = (lb["xmin"] + lb["xmax"]) * 0.5
+        land_cz = (lb["zmin"] + lb["zmax"]) * 0.5
+        # 陆地面高度：2m 网格（按 LAND_SCALE 换算成米）每格取最低顶点，再取中位数
+        if land_pts[rid]:
+            L = np.concatenate(land_pts[rid], axis=0)
+            gx = np.floor((L[:, 0] - land_cx) * LAND_SCALE / 2.0).astype(np.int64)
+            gz = np.floor((L[:, 2] - land_cz) * LAND_SCALE / 2.0).astype(np.int64)
+            ground = {}
+            for cx_, cy_, cz_ in zip(gx, L[:, 1], gz):
+                k = (int(cx_), int(cz_))
+                if k not in ground or cy_ < ground[k]:
+                    ground[k] = float(cy_)
+            ground_y = float(np.median(list(ground.values())))
+        else:
+            ground_y = float(np.median(ys))
+        st["scale"] = LAND_SCALE                         # 全岛统一缩放（关卡里直接乘）
+        st["center_x"] = round(float(land_cx), 1)        # 陆地包围盒中心
+        st["center_z"] = round(float(land_cz), 1)
+        st["ground_y"] = round(ground_y, 2)              # 陆地面高度（模型单位，关卡贴到 y=0）
+        st["y_median"] = round(float(np.median(ys)), 1)  # 全部顶点中位数（参考）
         st["span_x"] = round(span_x, 1)
         st["span_z"] = round(span_z, 1)
+        st["land_span_x"] = round(lb["xmax"] - lb["xmin"], 1)
+        st["land_span_z"] = round(lb["zmax"] - lb["zmin"], 1)
         meta[rid] = st
         print(f"[{rid:13s}] tris={st['tris']:>7} verts={st['verts']:>8} prims={st['prims']:>4} "
               f"size={st['size_mb']:>6}MB  X[{st['xmin']:.0f},{st['xmax']:.0f}] "

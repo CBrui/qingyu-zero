@@ -19,18 +19,18 @@ func _fog_color() -> Color:
 
 
 func _build_layout() -> void:
-	# 陆地范围约 X[-13,13] Z[-13.8,-0.3]（岛屿南端码头地块）
-	add_spawn("start", Vector3(0, 0.05, -2.0))
-	add_spawn("beacon", Vector3(-5.5, 0.05, -3.2))
-	add_spawn("checkpoint", Vector3(-5.5, 0.05, -3.2))
+	# 陆地范围约 X[-24,24] Z[-12,12]（岛屿南端码头地块；全岛统一缩放，陆地铺满场地）
+	add_spawn("start", Vector3(2, 0.05, 4.0))
+	add_spawn("beacon", Vector3(-15, 0.05, 1.0))
+	add_spawn("checkpoint", Vector3(-15, 0.05, 1.0))
 
 	# 能源信标 / 引导终端 / 能源节点
-	add_beacon("dock", Vector3(-5.5, 0, -3.2), false)
-	add_terminal(Vector3(4.5, 0, -3.5), "按 E 查看操作指引", Callable(self, "_on_guide"))
-	add_power_node(Vector3(7.5, 0, -4.0))
+	add_beacon("dock", Vector3(-15, 0, 1.0), false)
+	add_terminal(Vector3(10, 0, 6.0), "按 E 查看操作指引", Callable(self, "_on_guide"))
+	add_power_node(Vector3(4, 0, -2.0))
 
-	# 通往光伏阵列区
-	add_gate("solar_array", Vector3(0, 0, -13.0))
+	# 通往光伏阵列区（北侧陆缘）
+	add_gate("solar_array", Vector3(0, 0, -11.0))
 
 
 func _on_guide(_player: Node) -> void:

@@ -5,9 +5,12 @@ class_name PlayerController
 ## 攻击：J（Hitbox 判定）；技能：K「净化脉冲」（AoE）；交互：E
 
 const GRAVITY := 24.0
-const CAM_OFFSET := Vector3(0.0, 5.8, 7.6)
+## 人物比例：地图模型按全岛统一缩放（0.09566）放大后，机甲 / 道具同步 ×1.5，
+## 机甲高约 2.7m，与岛上建筑（4–8m）和 8.5m 宽的区域门比例协调。
+const BODY_SCALE := 1.5
+const CAM_OFFSET := Vector3(0.0, 7.0, 9.2)
 const DASH_TIME := 0.18
-const SKILL_RADIUS := 4.6
+const SKILL_RADIUS := 6.5
 
 var invincible_timer := 0.0
 var attack_cd := 0.0
@@ -49,10 +52,10 @@ func _ready() -> void:
 
 	var col := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.45
-	capsule.height = 1.7
+	capsule.radius = 0.45 * BODY_SCALE
+	capsule.height = 1.7 * BODY_SCALE
 	col.shape = capsule
-	col.position = Vector3(0, 0.85, 0)
+	col.position = Vector3(0, 0.85 * BODY_SCALE, 0)
 	add_child(col)
 
 	_build_visual()
@@ -73,7 +76,7 @@ func _ready() -> void:
 	add_child(camera)
 	camera.top_level = true
 	camera.global_position = global_position + CAM_OFFSET
-	camera.look_at(global_position + Vector3(0, 1.1, 0), Vector3.UP)
+	camera.look_at(global_position + Vector3(0, 1.1 * BODY_SCALE, 0), Vector3.UP)
 
 	GameState.hp_changed.connect(_on_hp_changed)
 	GameState.weapon_changed.connect(_on_weapon_changed)
@@ -171,6 +174,9 @@ func _build_visual() -> void:
 	tip_node.position = Vector3(0, 0, -0.88)
 	weapon_pivot.add_child(tip_node)
 
+	# 整个外观（含挂在 visual 下的 Hitbox）统一放大
+	visual.scale = Vector3.ONE * BODY_SCALE
+
 
 # =====================================================================
 # 武器切换（1–4 选槽位，Q 快速切换；数值来自 data/equipment.json）
@@ -190,7 +196,7 @@ func _apply_weapon(show_text: bool) -> void:
 		hitbox.position = Vector3(0, 1.0, -1.25 * range_scale)
 	_update_weapon_visual()
 	if show_text and get_parent() != null:
-		FloatingText.spawn(get_parent(), global_position + Vector3(0, 2.5, 0), GameState.active_weapon_name(), Color(0.55, 0.92, 1.0), 36)
+		FloatingText.spawn(get_parent(), global_position + Vector3(0, 3.8, 0), GameState.active_weapon_name(), Color(0.55, 0.92, 1.0), 36)
 
 
 func _update_weapon_visual() -> void:
@@ -239,9 +245,9 @@ func _physics_process(delta: float) -> void:
 
 	if _flash_timer > 0.0:
 		_flash_timer -= delta
-		visual.scale = Vector3.ONE * 1.12 if _flash_timer > 0.0 else Vector3.ONE
+		visual.scale = Vector3.ONE * (BODY_SCALE * 1.12) if _flash_timer > 0.0 else Vector3.ONE * BODY_SCALE
 	else:
-		visual.scale = Vector3.ONE
+		visual.scale = Vector3.ONE * BODY_SCALE
 
 	_update_camera(delta)
 	_bob_t += delta
@@ -326,7 +332,7 @@ func _update_camera(delta: float) -> void:
 	var target := global_position + CAM_OFFSET
 	var k: float = 1.0 - exp(-7.0 * delta)
 	camera.global_position = camera.global_position.lerp(target, k)
-	camera.look_at(global_position + Vector3(0, 1.1, 0), Vector3.UP)
+	camera.look_at(global_position + Vector3(0, 1.1 * BODY_SCALE, 0), Vector3.UP)
 
 
 # =====================================================================
@@ -340,7 +346,7 @@ func _start_attack() -> void:
 	arc_done = false
 	_play_swing_sfx()
 	# 自动面向最近的敌人，手感更稳
-	var nearest: Node3D = _nearest_damageable(5.0)
+	var nearest: Node3D = _nearest_damageable(6.5)
 	if nearest != null:
 		var to := nearest.global_position - global_position
 		to.y = 0.0
@@ -407,7 +413,7 @@ func _process_hits() -> void:
 			_play_hit_sfx(target)
 			_try_arc_aoe(target, int(res.damage))
 		else:
-			FloatingText.spawn(get_parent(), target.global_position + Vector3(0, 1.9, 0), "MISS", Color(0.78, 0.84, 0.9), 36)
+			FloatingText.spawn(get_parent(), target.global_position + Vector3(0, 3.0, 0), "MISS", Color(0.78, 0.84, 0.9), 36)
 
 
 func _try_arc_aoe(primary: Node, base_damage: int) -> void:
@@ -456,7 +462,7 @@ func _try_skill() -> void:
 		if res.get("hit", false):
 			node.take_damage(int(res.damage), bool(res.crit), self)
 		else:
-			FloatingText.spawn(get_parent(), node.global_position + Vector3(0, 1.9, 0), "MISS", Color(0.78, 0.84, 0.9), 36)
+			FloatingText.spawn(get_parent(), node.global_position + Vector3(0, 3.0, 0), "MISS", Color(0.78, 0.84, 0.9), 36)
 
 
 func _spawn_pulse_ring() -> void:
@@ -551,7 +557,7 @@ func receive_attack(enemy_attack_value: float, damage_type: String = "physical")
 	var resistance: float = float(GameState.stat_resistances.get(damage_type, 0.0))
 	var dmg: int = DamageCalculator.enemy_attack(enemy_attack_value, GameState.stat_defense, resistance)
 	GameState.damage_player(dmg)
-	FloatingText.spawn(get_parent(), global_position + Vector3(0, 1.9, 0), "-%d" % dmg, Color(1.0, 0.36, 0.3), 50)
+	FloatingText.spawn(get_parent(), global_position + Vector3(0, 2.9, 0), "-%d" % dmg, Color(1.0, 0.36, 0.3), 50)
 	AudioManager.play_sfx_global("hit_helmet", -2.0, randf_range(0.95, 1.05))
 
 
@@ -559,7 +565,7 @@ func receive_attack(enemy_attack_value: float, damage_type: String = "physical")
 # 交互
 # =====================================================================
 
-func _nearest_interactable(max_dist: float = 2.8) -> Node:
+func _nearest_interactable(max_dist: float = 4.0) -> Node:
 	var best: Node = null
 	var best_d: float = 9999.0
 	for n in get_tree().get_nodes_in_group("interactables"):
@@ -586,7 +592,7 @@ func _update_prompt() -> void:
 		if not is_instance_valid(gate) or bool(gate.get("opened")):
 			continue
 		var d: float = Vector2(gate.global_position.x - global_position.x, gate.global_position.z - global_position.z).length()
-		if d <= 4.5:
+		if d <= 6.5:
 			GameState.prompt_text = String(gate.get_locked_hint())
 			return
 	GameState.prompt_text = ""

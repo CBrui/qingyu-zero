@@ -19,22 +19,22 @@ func _fog_color() -> Color:
 
 
 func _build_layout() -> void:
-	# 陆地是园区平台：X[-4,20] Z[-18,-13]（另有西侧 X[-2,4] Z[-12,-10] 与东侧 X[14,20] Z[-12,-8] 两块小平台），
-	# 其余是海面。所有点位都放在平台上。
-	add_spawn("start", Vector3(6, 0.05, -14.0))
-	add_spawn("beacon", Vector3(6, 0.05, -14.0))
-	add_spawn("checkpoint", Vector3(6, 0.05, -14.0))
+	# 陆地：西块 X[-18,8] Z[-14,4] + 东块 X[14,30] Z[-2,14]，中部相连（X[-14,26] Z[-10,-4]），
+	# 其余是海面。所有点位都放在陆地上。
+	add_spawn("start", Vector3(-4, 0.05, -2.0))
+	add_spawn("beacon", Vector3(-10, 0.05, -3.0))
+	add_spawn("checkpoint", Vector3(-10, 0.05, -3.0))
 
-	# 怪物：怪① 漏电巡检无人机 ×3
-	add_enemy_spawn("drone", Vector3(-2, 0.0, -16.0))
-	add_enemy_spawn("drone", Vector3(15, 0.0, -14.5))
-	add_enemy_spawn("drone", Vector3(9, 0.0, -19.0))
+	# 怪物：怪① 漏电巡检无人机 ×3（西块两只 + 东块一只）
+	add_enemy_spawn("drone", Vector3(-3, 0.0, -8.0))
+	add_enemy_spawn("drone", Vector3(2, 0.0, -3.0))
+	add_enemy_spawn("drone", Vector3(18, 0.0, 2.0))
 
-	# 支线 · 维修通道（绝缘护甲）
-	add_equipment_pickup("insulated_armor", Vector3(20, 0, -11), "maintenance_tunnel")
+	# 支线 · 维修通道（绝缘护甲，东块远端）
+	add_equipment_pickup("insulated_armor", Vector3(24, 0, 10), "maintenance_tunnel")
 
 	# 能源节点（光伏阵列的清洁能源节点）
-	add_power_node(Vector3(12.0, 0, -14.0))
+	add_power_node(Vector3(16.0, 0, -2.0))
 
-	# 通往风电坡地（平台南缘）
-	add_gate("wind_slope", Vector3(2.0, 0, -17.5))
+	# 通往风电坡地（西北陆缘）
+	add_gate("wind_slope", Vector3(-12.0, 0, -10.0))

@@ -119,13 +119,12 @@ func _build_environment() -> void:
 const ISLAND_TERRAIN_DIR := "res://assets/models/island/regions/"
 const ISLAND_TERRAIN_META := "res://assets/models/island/regions/regions_meta.json"
 
-# 各区地形高度微调（米）：把陆地表面略抬到视觉地面（顶面 y=-0.35）之上，
-# 否则陆地偏低的区块（如光伏阵列区地面在 y≈-1.1）会被地面盖住。
-# 数值按各区玩法点位实测的地形表面高度得出。
+# 各区地形高度微调（米）：地形按 regions_meta.json 的 ground_y 把陆地面贴到 y=0，
+# 这里只做个别区域的毫米级微调（防止与碰撞平面/地面共面闪烁），一般保持 0。
 const TERRAIN_Y_TWEAK := {
-	"dock": 0.15,
-	"solar_array": 0.4,
-	"wind_slope": 0.25,
+	"dock": 0.0,
+	"solar_array": 0.0,
+	"wind_slope": 0.0,
 	"storage_core": 0.0,
 	"nest": 0.0,
 }
@@ -144,9 +143,11 @@ func _terrain_meta(rid: String) -> Dictionary:
 
 
 func _build_island_terrain() -> void:
-	## 把本区对应的岛屿地形模型放进场景：
-	## 按 regions_meta.json 里的 scale 缩放、把区域中心移到场地中央、
-	## 把陆地表面（y_median）对齐到 y=0，与玩家的平地碰撞平面一致。
+	## 把本区对应的岛屿地形模型放进场景（元数据见 regions_meta.json，由 tools/island_meta.py 计算）：
+	##   · scale：全岛统一缩放（同一座岛同一比例，建筑与角色比例一致）；
+	##   · center_x / center_z：陆地包围盒中心 → 对到场地中央；
+	##   · ground_y：陆地面高度（模型单位）→ 贴到 y=0，与玩家的平地碰撞平面一致。
+	## 陆地只占场地的一部分时（码头 / 光伏 / 风电），四周露出的平地就是海面。
 	## 地形只做视觉（无碰撞），玩家仍走原来的平地碰撞。
 	var info := _terrain_meta(region_id)
 	var path: String = "%s%s.glb" % [ISLAND_TERRAIN_DIR, region_id]
@@ -159,9 +160,10 @@ func _build_island_terrain() -> void:
 	terrain.name = "IslandTerrain"
 	var s: float = float(info.get("scale", 0.03))
 	terrain.scale = Vector3(s, s, s)
+	var ground_y: float = float(info.get("ground_y", info.get("y_median", 0.0)))
 	terrain.position = Vector3(
 		-float(info.get("center_x", 0.0)) * s,
-		-float(info.get("y_median", 0.0)) * s + float(TERRAIN_Y_TWEAK.get(region_id, 0.0)),
+		-ground_y * s + float(TERRAIN_Y_TWEAK.get(region_id, 0.0)),
 		-float(info.get("center_z", 0.0)) * s
 	)
 	add_child(terrain)
@@ -172,6 +174,8 @@ func _build_island_terrain() -> void:
 
 
 func _add_wall(size: Vector3, pos: Vector3) -> StaticBody3D:
+	## 场地边界：只留碰撞（看不见的墙），不画 6m 高的灰墙 ——
+	## 地形已经铺到场地外，画出来的墙会横切岛屿、非常出戏。
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
@@ -181,12 +185,6 @@ func _add_wall(size: Vector3, pos: Vector3) -> StaticBody3D:
 	box.size = size
 	cs.shape = box
 	body.add_child(cs)
-	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = make_material(_fog_color().darkened(0.45))
-	mi.mesh = mesh
-	body.add_child(mi)
 	add_child(body)
 	return body
 
@@ -278,9 +276,9 @@ func add_enemy_spawn(id: String, pos: Vector3) -> void:
 	enemy_spawns.append({"id": id, "pos": pos})
 
 
-func add_gate(target: String, pos: Vector3, gap: float = 6.0) -> void:
+func add_gate(target: String, pos: Vector3, gap: float = 8.0) -> void:
 	var gate: RegionGate = preload("res://scenes/props/RegionGate.tscn").instantiate()
-	gate.setup(target, Vector3(gap, 4.4, 0.8))
+	gate.setup(target, Vector3(gap, 5.4, 0.9))
 	gate.position = pos
 	add_child(gate)
 	# 门两侧的墙，保证只能从门通过
@@ -358,6 +356,8 @@ func add_terminal(pos: Vector3, prompt: String, action: Callable, color: Color =
 	t.prompt_text = prompt
 	t.action = action
 	t.position = pos
+	# 终端外观与角色同比例（×1.5）
+	t.scale = Vector3.ONE * 1.5
 	add_child(t)
 	# 终端外观：底座 + 屏幕 + 发光
 	add_box_visual(t, Vector3(1.2, 1.4, 0.4), Vector3(0, 0.7, 0), Color(0.16, 0.2, 0.26))

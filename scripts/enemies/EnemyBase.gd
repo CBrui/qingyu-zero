@@ -5,6 +5,9 @@ class_name EnemyBase
 
 signal died(enemy: Node)
 
+## 敌人模型比例：与玩家一致 ×1.5（地图模型放大后，怪物体型 / 碰撞 / 受击盒 / 血条同步放大）
+const MODEL_SCALE := 1.5
+
 var enemy_id: String = ""
 var def: Dictionary = {}
 var params: Dictionary = {}
@@ -63,6 +66,7 @@ func _ready() -> void:
 	_spawn_pos = global_position
 	_build_collision()
 	_build_visual()
+	_visual.scale = Vector3.ONE * MODEL_SCALE
 	_build_hurtbox()
 	_build_hp_bar()
 	player = get_tree().get_first_node_in_group("player")
@@ -71,10 +75,10 @@ func _ready() -> void:
 func _build_collision() -> void:
 	var col := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
-	cap.radius = collision_radius
-	cap.height = collision_height
+	cap.radius = collision_radius * MODEL_SCALE
+	cap.height = collision_height * MODEL_SCALE
 	col.shape = cap
-	col.position = Vector3(0, collision_center_y, 0)
+	col.position = Vector3(0, collision_center_y * MODEL_SCALE, 0)
 	add_child(col)
 
 
@@ -83,9 +87,9 @@ func _build_hurtbox() -> void:
 	hb.target = self
 	var cs := CollisionShape3D.new()
 	var sph := SphereShape3D.new()
-	sph.radius = hurt_radius
+	sph.radius = hurt_radius * MODEL_SCALE
 	cs.shape = sph
-	cs.position = Vector3(0, hurt_center_y, 0)
+	cs.position = Vector3(0, hurt_center_y * MODEL_SCALE, 0)
 	hb.add_child(cs)
 	add_child(hb)
 
@@ -99,14 +103,14 @@ func _build_visual() -> void:
 func _build_hp_bar() -> void:
 	_hp_bar = Node3D.new()
 	_hp_bar.name = "HPBar"
-	var y: float = hp_bar_y if hp_bar_y >= 0.0 else (hurt_center_y + hurt_radius + 0.55)
+	var y: float = (hp_bar_y if hp_bar_y >= 0.0 else (hurt_center_y + hurt_radius + 0.55)) * MODEL_SCALE
 	_hp_bar.position = Vector3(0, y, 0)
 	add_child(_hp_bar)
 
 	# 背景条（深色薄盒，不透明无光照，确保任何角度可见）
 	var bg := MeshInstance3D.new()
 	var bg_mesh := BoxMesh.new()
-	bg_mesh.size = Vector3(hp_bar_width + 0.12, 0.2, 0.04)
+	bg_mesh.size = Vector3((hp_bar_width + 0.12) * MODEL_SCALE, 0.28, 0.05)
 	var bg_mat := StandardMaterial3D.new()
 	bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	bg_mat.albedo_color = Color(0.05, 0.04, 0.08)
@@ -117,13 +121,13 @@ func _build_hp_bar() -> void:
 	# 前景条（血量，从左向右缩短，稍微前移避免与背景重叠）
 	_hp_fill = MeshInstance3D.new()
 	var fill_mesh := BoxMesh.new()
-	fill_mesh.size = Vector3(hp_bar_width, 0.13, 0.06)
+	fill_mesh.size = Vector3(hp_bar_width * MODEL_SCALE, 0.18, 0.07)
 	_hp_fill_mat = StandardMaterial3D.new()
 	_hp_fill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_hp_fill_mat.albedo_color = Color(0.95, 0.26, 0.22)
 	fill_mesh.material = _hp_fill_mat
 	_hp_fill.mesh = fill_mesh
-	_hp_fill.position = Vector3(0, 0.0, -0.03)
+	_hp_fill.position = Vector3(0, 0.0, -0.035)
 	_hp_bar.add_child(_hp_fill)
 	_update_hp_bar()
 
@@ -133,7 +137,7 @@ func _update_hp_bar() -> void:
 		return
 	var ratio: float = clampf(hp / max_hp, 0.0, 1.0)
 	_hp_fill.scale.x = maxf(ratio, 0.0001)
-	_hp_fill.position.x = hp_bar_width * (1.0 - ratio) * 0.5
+	_hp_fill.position.x = hp_bar_width * MODEL_SCALE * (1.0 - ratio) * 0.5
 
 
 # =====================================================================
@@ -158,7 +162,7 @@ func take_damage(amount: int, is_crit: bool = false, _source: Node = null) -> vo
 	_flashing = true
 	var color := Color(1.0, 0.86, 0.25) if is_crit else Color(1.0, 1.0, 1.0)
 	var text: String = str(final_damage) + ("!" if is_crit else "")
-	FloatingText.spawn(get_parent(), global_position + Vector3(0, hurt_center_y + hurt_radius + 0.6, 0), text, color, 58 if is_crit else 44)
+	FloatingText.spawn(get_parent(), global_position + Vector3(0, (hurt_center_y + hurt_radius) * MODEL_SCALE + 0.9, 0), text, color, 58 if is_crit else 44)
 	if hp <= 0.0:
 		die()
 
@@ -182,10 +186,10 @@ func die() -> void:
 func _process(delta: float) -> void:
 	if _flash_timer > 0.0:
 		_flash_timer -= delta
-		_visual.scale = Vector3.ONE * 1.08
+		_visual.scale = Vector3.ONE * (MODEL_SCALE * 1.08)
 		if _flash_timer <= 0.0 and _flashing:
 			_flashing = false
-			_visual.scale = Vector3.ONE
+			_visual.scale = Vector3.ONE * MODEL_SCALE
 	if _hp_bar != null and _hp_bar.visible:
 		var cam := get_viewport().get_camera_3d()
 		if cam != null:

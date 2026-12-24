@@ -20,16 +20,16 @@ func _fog_color() -> Color:
 
 
 func _build_layout() -> void:
-	# 陆地范围约 X[-5.7,17.2] Z[-2.5,14.5]（岛心中央地块）
-	add_spawn("start", Vector3(6, 0.05, 12.0))
-	add_spawn("beacon", Vector3(1, 0.05, 11.0))
-	add_spawn("checkpoint", Vector3(1, 0.05, 11.0))
+	# 陆地范围约 X[-24,22] Z[-24,22]（岛心中央地块，基本铺满场地）
+	add_spawn("start", Vector3(4, 0.05, 14.0))
+	add_spawn("beacon", Vector3(-2, 0.05, 14.0))
+	add_spawn("checkpoint", Vector3(-2, 0.05, 14.0))
 
 	# 入口信标（Boss 战失败可直接在岛心入口重试）
-	add_beacon("nest", Vector3(1, 0, 11.0), false)
+	add_beacon("nest", Vector3(-2, 0, 14.0), false)
 
 	# Boss：污染母巢（3 个泄能节点由 Boss 自己生成）
-	add_enemy_spawn("nest_boss", Vector3(8, 0, 2.0))
+	add_enemy_spawn("nest_boss", Vector3(0, 0, -2.0))
 
 
 func _on_boss_defeated() -> void:

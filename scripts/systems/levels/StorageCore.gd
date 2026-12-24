@@ -19,27 +19,26 @@ func _fog_color() -> Color:
 
 
 func _build_layout() -> void:
-	# 陆地是站区平台：X[-8,7] Z[-8,7]（四周是低洼海面，不放东西）
-	add_spawn("start", Vector3(0, 0.05, 7.0))
-	add_spawn("beacon", Vector3(0, 0.05, 7.0))
-	add_spawn("checkpoint", Vector3(0, 0.05, 7.0))
+	# 陆地是站区平台：X[-20,28] Z[-24,22]（北端收成窄岬角，南端渐窄），其余是海面。
+	add_spawn("start", Vector3(8, 0.05, 9.0))
+	add_spawn("beacon", Vector3(8, 0.05, 9.0))
+	add_spawn("checkpoint", Vector3(8, 0.05, 9.0))
 
 	# 怪物：怪③ 过载电容兽 ×2
-	add_enemy_spawn("capacitor_beast", Vector3(-4, 0.0, 2.0))
-	add_enemy_spawn("capacitor_beast", Vector3(4, 0.0, -4.0))
+	add_enemy_spawn("capacitor_beast", Vector3(-10, 0.0, 2.0))
+	add_enemy_spawn("capacitor_beast", Vector3(10, 0.0, -8.0))
 
-	# 装备③ 储能推进靴
-	add_equipment_pickup("storage_boots", Vector3(0, 0, -6.5), "storage_core")
-	# 武器③ 过载电矛
-	add_equipment_pickup("overload_spear", Vector3(-6, 0, -6.0), "storage_core")
+	# 装备③ 储能推进靴 / 武器③ 过载电矛（站区北侧）
+	add_equipment_pickup("storage_boots", Vector3(0, 0, -16.0), "storage_core")
+	add_equipment_pickup("overload_spear", Vector3(-12, 0, -16.0), "storage_core")
 	# 能源节点（储能站核心的清洁能源节点）
-	add_power_node(Vector3(0.0, 0, 0.0))
+	add_power_node(Vector3(6.0, 0, 2.0))
 
 	# 「盖娅」日志终端（剧情转折）
-	add_terminal(Vector3(6.0, 0, 4.0), "按 E 读取「盖娅」日志", Callable(self, "_on_gaia_log"), Color(1.0, 0.55, 0.3))
+	add_terminal(Vector3(12.0, 0, 8.0), "按 E 读取「盖娅」日志", Callable(self, "_on_gaia_log"), Color(1.0, 0.55, 0.3))
 
-	# 通往岛心 · 污染母巢（平台南缘）
-	add_gate("nest", Vector3(-3.0, 0, -7.5))
+	# 通往岛心 · 污染母巢（北侧岬角）
+	add_gate("nest", Vector3(-2.0, 0, -22.0))
 
 
 func _on_gaia_log(_player: Node) -> void:

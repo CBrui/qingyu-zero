@@ -10,7 +10,7 @@ static func spawn(parent: Node, pos: Vector3, text: String, color: Color = Color
 	label.font = load("res://assets/ui/default_font.tres")
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.font_size = font_size
-	label.pixel_size = 0.0055
+	label.pixel_size = 0.0075
 	label.modulate = color
 	label.outline_size = 10
 	label.outline_modulate = Color(0.02, 0.03, 0.05, 0.9)
@@ -19,6 +19,6 @@ static func spawn(parent: Node, pos: Vector3, text: String, color: Color = Color
 	label.global_position = pos
 	var tw := label.create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(label, "global_position:y", pos.y + 1.5, 0.85).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(label, "global_position:y", pos.y + 2.0, 0.85).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(label, "modulate:a", 0.0, 0.45).set_delay(0.4)
 	tw.chain().tween_callback(label.queue_free)

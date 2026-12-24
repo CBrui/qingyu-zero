@@ -78,10 +78,10 @@ func _spawn_zap() -> void:
 	# 电击音（creature 包 zap）
 	AudioManager.play_sfx_global("zap", -4.0, randf_range(0.95, 1.1))
 	# 电击瞬时光效
-	var zap := _add_box(get_parent(), Vector3(0.1, 0.1, 1.4), Vector3.ZERO, Color(1.0, 0.5, 0.2), 3.0)
+	var zap := _add_box(get_parent(), Vector3(0.15, 0.15, 2.1), Vector3.ZERO, Color(1.0, 0.5, 0.2), 3.0)
 	if player != null:
-		zap.global_position = (global_position + player.global_position) * 0.5 + Vector3(0, 1.2, 0)
-		zap.look_at(player.global_position + Vector3(0, 1.0, 0), Vector3.UP)
+		zap.global_position = (global_position + player.global_position) * 0.5 + Vector3(0, 1.8, 0)
+		zap.look_at(player.global_position + Vector3(0, 1.5, 0), Vector3.UP)
 	var tw := zap.create_tween()
 	tw.tween_property(zap, "scale", Vector3(0.01, 0.01, 0.01), 0.16)
 	tw.tween_callback(zap.queue_free)

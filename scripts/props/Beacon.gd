@@ -4,7 +4,7 @@ class_name Beacon
 
 var region_id: String = ""
 var is_checkpoint: bool = false
-var radius: float = 2.8
+var radius: float = 4.0
 var _top: MeshInstance3D
 var _t: float = 0.0
 
@@ -16,6 +16,8 @@ func setup(rid: String, checkpoint: bool = false) -> void:
 
 func _ready() -> void:
 	add_to_group("interactables")
+	# 与角色同比例（×1.5）：底座约 1.5m、总高约 5.2m
+	scale = Vector3.ONE * 1.5
 	var mat_dark := StandardMaterial3D.new()
 	mat_dark.albedo_color = Color(0.16, 0.24, 0.3)
 
