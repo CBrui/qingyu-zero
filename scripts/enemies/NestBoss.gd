@@ -261,6 +261,9 @@ func die() -> void:
 		return
 	dead = true
 	state = STATE_DEFEATED
+	# 尸体不再阻挡玩家
+	collision_layer = 0
+	collision_mask = 0
 	shield.visible = false
 	wave_ring.visible = false
 	wave_pending = false

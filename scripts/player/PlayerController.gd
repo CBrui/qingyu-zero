@@ -32,8 +32,9 @@ var _bob_t := 0.0
 
 func _ready() -> void:
 	add_to_group("player")
+	# 碰撞层：1 世界 / 2 玩家 / 4 敌人 / 8 受击盒；玩家被地形与敌人身体阻挡，不被受击盒阻挡
 	collision_layer = 2
-	collision_mask = 1
+	collision_mask = 1 | 4
 	floor_snap_length = 0.3
 
 	var col := CollisionShape3D.new()

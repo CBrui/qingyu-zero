@@ -49,8 +49,9 @@ func setup(id: String, region: String = "") -> void:
 func _ready() -> void:
 	add_to_group("enemies")
 	add_to_group("damageable")
+	# 碰撞层：1 世界 / 2 玩家 / 4 敌人 / 8 受击盒；敌人与地形、玩家、其他敌人互相阻挡
 	collision_layer = 4
-	collision_mask = 1
+	collision_mask = 1 | 2 | 4
 	_spawn_pos = global_position
 	_build_collision()
 	_build_visual()

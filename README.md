@@ -18,7 +18,7 @@
 
 - 引擎 Godot 4.8（Forward+），不依赖外部美术资源：角色 / 怪物 / 场景全部用基础几何体 + 发光材质搭灰盒，配色遵循「污染 vs 净化」（青蓝净化区 / 暗红锈橙污染区 / 金色可拾取）。
 - 数据驱动：怪物、装备、升级、区域全部读 `data/*.json`，改数值不用动代码。
-- 自动化测试 68 项全过：伤害公式、升级曲线、装备加成、区域解锁、掉落、关卡生成、Hitbox 命中、区域净化与门解锁、芯片拾取、死亡重试、信标传送、Boss 三节点破盾、结局。
+- 自动化测试 71 项全过：伤害公式、升级曲线、装备加成、区域解锁、掉落、关卡生成、Hitbox 命中、区域净化与门解锁、芯片拾取、死亡重试、信标传送、Boss 三节点破盾、结局。
 
 **运行**
 
@@ -26,7 +26,7 @@
 # 用编辑器打开（或 Godot 4.8 导入工程后按 F5）
 godot --path .
 
-# 无头自动化测试（68 项）
+# 无头自动化测试（71 项）
 godot --headless --path . res://tests/TestRunner.tscn
 ```
 
@@ -37,7 +37,7 @@ godot --headless --path . res://tests/TestRunner.tscn
 | 技术文档 | 初版实现 | 说明 |
 | --- | --- | --- |
 | 1.2 工程结构 | `scenes/` + `scripts/` 同构 | 场景为「根节点 + 脚本」，几何体由脚本构建（待美术替换） |
-| 2.1 玩家与相机 | `scripts/player/PlayerController.gd` | 俯视相机 + lerp 跟随；WASD 相对相机朝向；Shift 冲刺耗能冷却 |
+| 2.1 玩家与相机 | `scripts/player/PlayerController.gd` | 俯视相机 + lerp 跟随；WASD 相对相机朝向；Shift 冲刺耗能冷却；玩家与敌人身体互相碰撞阻挡 |
 | 2.2 战斗 | `scripts/combat/DamageCalculator.gd` · `Hitbox.gd` | Area3D 判定 + 0.4s 无敌帧 + 技能冷却；伤害公式为纯函数，可单测 |
 | 2.3 三怪 AI | `Drone.gd` / `Wisp.gd` / `CapacitorBeast.gd` | 状态机巡逻追击 / 保持距离投射物 / 红圈预警蓄力重击 |
 | 2.4 Boss 破盾 | `NestBoss.gd` + `EnergyNode.gd` | SHIELDED → EXPOSED → PHASE_RESET → DEFEATED；66% / 33% 重新护盾 |
@@ -114,7 +114,7 @@ qingyu-zero/
 │   └── 资源清单.md                   # 资产来源、作者、许可证登记
 ├── tests/
 │   ├── 测试记录.md                   # T1–T7 + 边界用例执行记录
-│   ├── TestRunner.tscn / .gd        # 无头自动化测试（68 项）
+│   ├── TestRunner.tscn / .gd        # 无头自动化测试（71 项）
 │   └── Capture.tscn / .gd           # 开发用截图脚本
 └── tools/
     ├── validate_config.py           # 校验 data/*.json 与分工配置
@@ -156,7 +156,7 @@ cd qingyu-zero
 
 python tools/validate_config.py                 # 校验数值表与分工配置（只用标准库）
 godot --path .                                  # 运行初版原型（Godot 4.8）
-godot --headless --path . res://tests/TestRunner.tscn   # 无头自动化测试（68 项）
+godot --headless --path . res://tests/TestRunner.tscn   # 无头自动化测试（71 项）
 ```
 
 1. 读一遍 `docs/` 里的两份文档，再打开 [`team/roles.yaml`](team/roles.yaml) 找到自己的角色。
