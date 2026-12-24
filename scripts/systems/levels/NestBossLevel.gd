@@ -4,6 +4,7 @@ extends LevelBase
 
 func _init() -> void:
 	region_id = "nest"
+	needs_node = false  # Boss 区没有能源节点，击败污染母巢即通关
 
 
 func _ground_color() -> Color:

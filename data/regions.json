@@ -4,7 +4,8 @@
     "status": "draft-v0.1",
     "source": "创意设计文档 3.2 / 技术实现文档 2.7 / 第三章",
     "note": "requires = 解锁前置（这些区域已净化后区域门才打开）；branch_of = 该支线挂在哪个区域下（不单独占场景文件，场景内岔路实现）；scene 为 null 表示并入父区域场景",
-    "monster_note": "monsters[].enemy 引用 enemies.json 的 id，count 为本区数量"
+    "monster_note": "monsters[].enemy 引用 enemies.json 的 id，count 为本区数量",
+    "gate_note": "进入下一关（区域门开启）需三项全部满足：① 重启能源节点（energy_node=true 的区域）② 击败所有怪物 ③ 拾取所有装备；auto_clear 已废弃，恒为 false"
   },
   "regions": [
     {
@@ -14,13 +15,14 @@
       "role": "入口 / 安全区",
       "scene": "res://scenes/levels/Dock.tscn",
       "requires": [],
-      "auto_clear": true,
+      "auto_clear": false,
+      "energy_node": true,
       "beacon": true,
       "checkpoint": false,
       "monsters": [],
       "pickups": [],
       "story": ["intro_tutorial"],
-      "acceptance": "入口、玩家能开始游戏并移动交互"
+      "acceptance": "入口、玩家能开始游戏并移动交互；重启能源节点后开启区域门"
     },
     {
       "id": "solar_array",
@@ -30,6 +32,7 @@
       "scene": "res://scenes/levels/SolarArray.tscn",
       "requires": ["dock"],
       "auto_clear": false,
+      "energy_node": true,
       "beacon": false,
       "checkpoint": false,
       "monsters": [
@@ -37,7 +40,7 @@
       ],
       "pickups": [],
       "story": [],
-      "acceptance": "第 1 种普通怪、经验来源、教学战斗"
+      "acceptance": "第 1 种普通怪、经验来源、教学战斗；能源节点 + 全部怪物 + 全部装备"
     },
     {
       "id": "maintenance_tunnel",
@@ -65,6 +68,7 @@
       "scene": "res://scenes/levels/WindSlope.tscn",
       "requires": ["solar_array"],
       "auto_clear": false,
+      "energy_node": true,
       "beacon": false,
       "checkpoint": false,
       "monsters": [
@@ -101,6 +105,7 @@
       "scene": "res://scenes/levels/StorageCore.tscn",
       "requires": ["wind_slope"],
       "auto_clear": false,
+      "energy_node": true,
       "beacon": false,
       "checkpoint": false,
       "monsters": [
@@ -121,6 +126,7 @@
       "scene": "res://scenes/levels/NestBoss.tscn",
       "requires": ["storage_core"],
       "auto_clear": false,
+      "energy_node": false,
       "beacon": true,
       "checkpoint": false,
       "monsters": [

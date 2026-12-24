@@ -233,7 +233,7 @@ func _test_integration() -> void:
 	await _frames(2)
 
 	_check(_main.current_level != null, "Main 加载了码头关卡")
-	_check(GameState.is_region_cleared("dock"), "码头（安全区）自动净化")
+	_check(not GameState.is_region_cleared("dock"), "码头初始未净化（需完成三项通行条件）")
 	var player: Node = _main.current_level.player
 	_check(player != null, "玩家已生成")
 	_check(_main.hud.armor_title.text.contains("无"), "未穿盔甲时装备面板显示「无」", _main.hud.armor_title.text)
@@ -322,6 +322,30 @@ func _test_integration() -> void:
 	d2.queue_free()
 	await _frames(4)
 
+	print("\n== 集成：进入下一关的三项条件（码头：能源节点） ==")
+	var dock_level: Node = _main.current_level
+	_check(dock_level.get("power_node") != null, "码头生成能源节点")
+	await _frames(2)
+	_check(_main.hud.obj_title.text.contains("码头"), "左侧「区域目标」显示当前区域", _main.hud.obj_title.text)
+	_check(_main.hud.obj_node.text.begins_with("×"), "未重启时目标显示 ×", _main.hud.obj_node.text)
+	_check(_main.hud.obj_enemies.text.begins_with("√") and _main.hud.obj_pickups.text.begins_with("√"), "无怪物 / 无装备的区域自动满足另外两项", _main.hud.obj_enemies.text + " | " + _main.hud.obj_pickups.text)
+	dock_level.power_node.interact(player)
+	await _frames(4)
+	_check(GameState.is_node_restarted("dock") and GameState.is_region_cleared("dock"), "重启能源节点 → 三项满足 → 码头净化")
+	_check(_main.hud.obj_node.text.begins_with("√") and _main.hud.obj_ready.visible, "目标面板实时打勾并提示前往区域门", _main.hud.obj_node.text)
+	var solar_gate: Node = null
+	for g in get_tree().get_nodes_in_group("gates"):
+		if String(g.get("target_region")) == "solar_array":
+			solar_gate = g
+	await _frames(4)
+	_check(solar_gate != null and bool(solar_gate.get("opened")), "码头净化后区域门开启")
+
+	# 模拟真实流程：绝缘护甲尚未获得（要在光伏阵列支线拾取）
+	GameState.equipped.erase("insulated_armor")
+	GameState._recompute()
+	GameState.equipment_changed.emit(GameState.equipped)
+	GameState.stats_changed.emit()
+
 	print("\n== 集成：光伏阵列 / Hitbox / 区域净化 ==")
 	await _main.go_to_region("solar_array", "start")
 	await _frames(6)
@@ -345,18 +369,37 @@ func _test_integration() -> void:
 		await _frames(14)
 	_check(drone.hp < dhp or drone.dead, "玩家普攻命中敌人（Hitbox 判定）", "hp %.0f -> %.0f" % [dhp, drone.hp])
 
-	# 击杀全部 → 区域净化 → 区域门开启
+	# 击杀全部 → 只满足条件 2，还不能通行
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if is_instance_valid(e) and not e.get("dead"):
 			e.take_damage(99999)
 	await _frames(6)
-	_check(GameState.is_region_cleared("solar_array"), "击败 3 只怪后区域净化")
+	_check(not GameState.is_region_cleared("solar_array"), "只击败全部怪物仍不能通行（还差节点与装备）")
 	var wind_gate: Node = null
 	for g in get_tree().get_nodes_in_group("gates"):
 		if String(g.get("target_region")) == "wind_slope":
 			wind_gate = g
 	await _frames(4)
-	_check(wind_gate != null and bool(wind_gate.get("opened")), "区域门自动开启（前置区域已净化）")
+	_check(wind_gate != null and not bool(wind_gate.get("opened")), "条件未齐时区域门保持关闭")
+	_check(_main.hud.obj_enemies.text.begins_with("√") and _main.hud.obj_node.text.begins_with("×"), "目标面板：怪物 √ / 节点 ×", _main.hud.obj_enemies.text + " | " + _main.hud.obj_node.text)
+	# 条件 1：重启能源节点
+	level.power_node.interact(player)
+	await _frames(4)
+	_check(GameState.is_node_restarted("solar_array") and not GameState.is_region_cleared("solar_array"), "重启能源节点后仍差装备，区域未净化")
+	_check(_main.hud.obj_node.text.begins_with("√") and _main.hud.obj_pickups.text.begins_with("×"), "目标面板：节点 √ / 装备 ×", _main.hud.obj_node.text + " | " + _main.hud.obj_pickups.text)
+	# 条件 3：拾取所有装备（支线·维修通道的绝缘护甲）
+	var armor_pickup: Node = null
+	for c in level.get_children():
+		if c is EquipmentPickup and String(c.get("item_id")) == "insulated_armor":
+			armor_pickup = c
+	_check(armor_pickup != null, "光伏阵列存在装备拾取物（绝缘护甲）")
+	if armor_pickup != null:
+		armor_pickup.interact(player)
+	await _frames(6)
+	_check(GameState.is_region_cleared("solar_array"), "三项齐备 → 光伏阵列区净化")
+	_check(_main.hud.obj_pickups.text.begins_with("√") and _main.hud.obj_ready.visible, "目标面板：装备 √ 且提示前往区域门", _main.hud.obj_pickups.text)
+	await _frames(4)
+	_check(wind_gate != null and bool(wind_gate.get("opened")), "三项齐备后区域门自动开启")
 
 	# 芯片拾取 → 经验
 	var exp_before: int = GameState.exp
@@ -367,6 +410,18 @@ func _test_integration() -> void:
 	chip.setup(15)
 	await _frames(40)
 	_check(GameState.level > lv_before or GameState.exp >= exp_before + 15, "拾取能量芯片获得经验", "exp %d -> %d, lv %d -> %d" % [exp_before, GameState.exp, lv_before, GameState.level])
+
+	# 重进已净化区域：不再刷怪、已拾取装备不重复刷新
+	await _main.go_to_region("dock", "start")
+	await _frames(6)
+	await _main.go_to_region("solar_array", "start")
+	await _frames(6)
+	_check(get_tree().get_nodes_in_group("enemies").size() == 0, "重进已净化区域不再刷怪", str(get_tree().get_nodes_in_group("enemies").size()))
+	var pickup_again: int = 0
+	for c in _main.current_level.get_children():
+		if c is EquipmentPickup:
+			pickup_again += 1
+	_check(pickup_again == 0, "已拾取的装备不再刷新", str(pickup_again))
 
 	print("\n== 集成：风电坡地 / 死亡重试（T5） / 信标传送（T6） ==")
 	await _main.go_to_region("wind_slope", "start")

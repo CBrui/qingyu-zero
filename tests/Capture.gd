@@ -16,6 +16,14 @@ func _ready() -> void:
 		_main.dialog.close()
 	await _wait(12)
 	await _shot("02_dock")
+	# 能源节点 + 区域目标面板：重启前 / 重启后
+	var p0: Node3D = _main.current_level.player
+	p0.global_position = Vector3(7.5, 0.05, -1.5)
+	await _wait(28)
+	await _shot("06_objective_before")
+	_main.current_level.power_node.interact(p0)
+	await _wait(26)
+	await _shot("07_objective_after")
 	# 展示武器栏与当前装备面板（护甲 + 三把武器，切到 2 号脉冲电刃）
 	GameState.equip("insulated_armor")
 	GameState.equip("pulse_blade")
@@ -24,7 +32,7 @@ func _ready() -> void:
 	# 走到信标旁触发交互提示，并弹一条 Toast，检查左侧提示区排版
 	var p: Node3D = _main.current_level.player
 	p.global_position = Vector3(-4.6, 0.05, 5.8)
-	GameState.toast("「码头登陆区」已净化")
+	GameState.toast("提示：按 1–4 切换武器 · Q 快速切换")
 	await _wait(24)
 	await _shot("05_weapons")
 	await _main.go_to_region("solar_array", "start")

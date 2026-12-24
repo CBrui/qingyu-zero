@@ -1,7 +1,12 @@
 extends Node3D
 class_name LevelBase
 ## 关卡基类（技术文档 2.7）：搭环境、按 data/regions.json 生成怪物与道具、
-## 区域净化判定、区域门 / 信标 / 终端。子类只写 _build_layout() 与配色。
+## 区域净化判定、区域门 / 信标 / 终端 / 能源节点。子类只写 _build_layout() 与配色。
+##
+## 进入下一关（区域门开启）的条件，三项全部满足才净化本区：
+##   1. 重启能源节点（PowerNode，按 E）
+##   2. 击败所有怪物
+##   3. 拾取所有装备（EquipmentPickup）
 
 const ARENA := 24.0
 
@@ -12,21 +17,22 @@ var spawn_points: Dictionary = {}
 var enemy_spawns: Array = []
 var enemy_total: int = 0
 var enemy_dead: int = 0
+var pickups_total: int = 0
+var pickups_taken: int = 0
+var power_node: PowerNode = null
+var needs_node: bool = true
 var cleared: bool = false
 var _enemy_scene_cache: Dictionary = {}
 
 
 func _ready() -> void:
 	region = GameState.regions_db.get(region_id, {})
+	cleared = GameState.is_region_cleared(region_id)
 	_build_environment()
 	_build_layout()
 	_spawn_player()
 	_spawn_enemies()
-	if bool(region.get("auto_clear", false)) and not GameState.is_region_cleared(region_id):
-		cleared = true
-		GameState.clear_region(region_id)
-	if GameState.is_region_cleared(region_id):
-		cleared = true
+	_check_ready()
 
 
 # =====================================================================
@@ -229,11 +235,61 @@ func add_beacon(rid: String, pos: Vector3, checkpoint: bool = false) -> void:
 	add_child(beacon)
 
 
+func add_power_node(pos: Vector3) -> void:
+	var node: PowerNode = preload("res://scenes/props/PowerNode.tscn").instantiate()
+	node.setup(region_id)
+	node.position = pos
+	add_child(node)
+	node.restarted.connect(_on_node_restarted)
+	power_node = node
+
+
 func add_equipment_pickup(item_id: String, pos: Vector3, rid: String = "") -> void:
+	pickups_total += 1
+	# 已经拿到过的装备不再刷新，并直接计入「已拾取」
+	if item_id != "" and GameState.equipped.has(item_id):
+		pickups_taken += 1
+		return
 	var eq: EquipmentPickup = preload("res://scenes/props/Equipment.tscn").instantiate()
 	eq.setup(item_id, rid)
 	eq.position = pos
+	eq.picked_up.connect(_on_pickup_taken)
 	add_child(eq)
+
+
+func _on_pickup_taken(_item_id: String) -> void:
+	pickups_taken += 1
+	_check_ready()
+
+
+func _on_node_restarted(_node: Node) -> void:
+	_check_ready()
+
+
+func is_advance_ready() -> bool:
+	## 进入下一关的三个条件：重启能源节点 + 击败所有怪物 + 拾取所有装备
+	var node_ok: bool = (not needs_node) or GameState.is_node_restarted(region_id)
+	return node_ok and enemy_dead >= enemy_total and pickups_taken >= pickups_total
+
+
+func _check_ready() -> void:
+	if not cleared and is_advance_ready():
+		_clear_region()
+
+
+func get_objectives() -> Dictionary:
+	## 给 HUD 左侧「区域目标」面板实时显示进度
+	return {
+		"region": region_id,
+		"region_name": GameState.region_name(region_id),
+		"needs_node": needs_node,
+		"node_done": (not needs_node) or GameState.is_node_restarted(region_id),
+		"enemies_done": enemy_dead,
+		"enemies_total": enemy_total,
+		"pickups_done": pickups_taken,
+		"pickups_total": pickups_total,
+		"ready": is_advance_ready(),
+	}
 
 
 func add_terminal(pos: Vector3, prompt: String, action: Callable, color: Color = Color(0.3, 0.75, 0.95)) -> Interactable:
@@ -321,6 +377,7 @@ func _spawn_enemies() -> void:
 	enemy_total = enemy_spawns.size()
 	enemy_dead = 0
 	if cleared:
+		enemy_dead = enemy_total
 		return
 	for s in enemy_spawns:
 		var packed := _enemy_scene(String(s.id))
@@ -335,8 +392,7 @@ func _spawn_enemies() -> void:
 
 func _on_enemy_died(e: Node) -> void:
 	enemy_dead += 1
-	if not cleared and enemy_dead >= enemy_total:
-		_clear_region()
+	_check_ready()
 	if String(e.get("enemy_id")) == "nest_boss":
 		_on_boss_defeated()
 
@@ -346,6 +402,6 @@ func _clear_region() -> void:
 		return
 	cleared = true
 	GameState.clear_region(region_id)
-	GameState.toast("「%s」已净化" % GameState.region_name(region_id))
+	GameState.toast("「%s」已净化 · 区域门开启" % GameState.region_name(region_id))
 	if player != null and is_instance_valid(player):
 		FloatingText.spawn(self, player.global_position + Vector3(0, 2.6, 0), "区域净化完成", Color(0.45, 0.95, 1.0), 44)

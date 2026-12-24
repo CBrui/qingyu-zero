@@ -44,5 +44,8 @@ func _build_layout() -> void:
 	# 武器④ 净化重锤（支线拾取）
 	add_equipment_pickup("purify_hammer", Vector3(16.5, 0, 5.5), "purification_deck")
 
+	# 能源节点（风电坡地的清洁能源节点）
+	add_power_node(Vector3(-11.0, 0, 5.5))
+
 	# 通往储能站核心
 	add_gate("storage_core", Vector3(0, 0, -18))

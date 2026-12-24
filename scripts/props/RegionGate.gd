@@ -64,12 +64,12 @@ func _refresh_visual() -> void:
 	else:
 		_mat.albedo_color = Color(0.75, 0.2, 0.18)
 		_mat.emission = Color(0.9, 0.25, 0.2)
-		_label.text = "区域门 · 需净化「%s」" % LevelSystem.region_requires_text(target_region)
+		_label.text = "区域门 · 完成左侧「区域目标」后开启"
 		_label.modulate = Color(1.0, 0.6, 0.5)
 
 
 func get_locked_hint() -> String:
-	return "区域门未解锁：需先净化「%s」" % LevelSystem.region_requires_text(target_region)
+	return "区域门未解锁：重启能源节点 + 击败所有怪物 + 拾取所有装备"
 
 
 func _physics_process(delta: float) -> void:

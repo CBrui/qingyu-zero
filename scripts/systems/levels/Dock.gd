@@ -49,9 +49,10 @@ func _build_layout() -> void:
 	add_turbine(Vector3(-16, 0, -10), 1.1)
 	add_turbine(Vector3(17, 0, -15), 1.3)
 
-	# 能源信标 / 引导终端
+	# 能源信标 / 引导终端 / 能源节点
 	add_beacon("dock", Vector3(-6, 0, 4.5), false)
 	add_terminal(Vector3(4.5, 0, 5.0), "按 E 查看操作指引", Callable(self, "_on_guide"))
+	add_power_node(Vector3(7.5, 0, -4.0))
 
 	# 通往光伏阵列区
 	add_gate("solar_array", Vector3(0, 0, -18))
@@ -66,5 +67,6 @@ func _on_guide(_player: Node) -> void:
 		"普通攻击：J　　净化脉冲：K（消耗 30 能量，范围伤害）",
 		"交互：E　　靠近装备、信标、终端时会出现按键提示",
 		"目标：沿主路线净化四个区域，最后进入岛心平息污染母巢。",
-		"提示：区域门要净化完当前区域才会解锁；支线里有装备和存档点。",
+		"进入下一关要满足三个条件：重启能源节点、击败所有怪物、拾取所有装备（进度见左侧「区域目标」）。",
+		"提示：区域门要完成本区三个目标才会解锁；支线里有装备和存档点。",
 	])

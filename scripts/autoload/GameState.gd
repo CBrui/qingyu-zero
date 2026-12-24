@@ -41,6 +41,7 @@ var equipped: Array = []
 var active_weapon: String = "standard_tool"
 var previous_weapon: String = ""
 var cleared_regions: Array = []
+var restarted_regions: Array = []
 var dropped_once: Array = []
 var story_seen: Array = []
 var checkpoint_region: String = "dock"
@@ -161,6 +162,7 @@ func reset_new_game() -> void:
 	active_weapon = "standard_tool"
 	previous_weapon = ""
 	cleared_regions.clear()
+	restarted_regions.clear()
 	dropped_once.clear()
 	story_seen.clear()
 	checkpoint_region = "dock"
@@ -401,6 +403,18 @@ func is_region_cleared(region_id: String) -> bool:
 	return cleared_regions.has(region_id)
 
 
+# ---------- 能源节点（通行条件 1：重启能源节点） ----------
+
+func restart_energy_node(region_id: String) -> void:
+	if region_id == "" or restarted_regions.has(region_id):
+		return
+	restarted_regions.append(region_id)
+
+
+func is_node_restarted(region_id: String) -> bool:
+	return restarted_regions.has(region_id)
+
+
 func is_region_unlocked(region_id: String) -> bool:
 	return LevelSystem.is_unlocked(region_id, cleared_regions, regions_db)
 
@@ -450,6 +464,7 @@ func to_save_dict() -> Dictionary:
 		"active_weapon": active_weapon,
 		"previous_weapon": previous_weapon,
 		"cleared_regions": cleared_regions.duplicate(),
+		"restarted_regions": restarted_regions.duplicate(),
 		"dropped_once": dropped_once.duplicate(),
 		"story_seen": story_seen.duplicate(),
 		"checkpoint_region": checkpoint_region,

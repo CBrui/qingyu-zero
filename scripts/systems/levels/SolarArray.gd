@@ -43,5 +43,8 @@ func _build_layout() -> void:
 	add_box_visual(self, Vector3(4.0, 0.1, 7.0), Vector3(-17.6, 0.03, -8), Color(0.2, 0.2, 0.24))
 	add_equipment_pickup("insulated_armor", Vector3(-17.6, 0, -10), "maintenance_tunnel")
 
+	# 能源节点（光伏阵列的清洁能源节点）
+	add_power_node(Vector3(13.0, 0, 5.5))
+
 	# 通往风电坡地
 	add_gate("wind_slope", Vector3(0, 0, -18))

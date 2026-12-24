@@ -20,6 +20,13 @@ var toast_label: Label
 var skill_label: Label
 var weapon_bar: HBoxContainer
 var weapon_labels: Dictionary = {}
+var objective_panel: PanelContainer
+var obj_title: Label
+var obj_node: Label
+var obj_enemies: Label
+var obj_pickups: Label
+var obj_ready: Label
+var _last_objectives: Dictionary = {}
 var weapon_title: Label
 var weapon_stats: Label
 var armor_title: Label
@@ -135,6 +142,24 @@ func _ready() -> void:
 	toast_label.modulate.a = 0.0
 	root.add_child(toast_label)
 
+	# ---- 左侧：区域目标（进入下一关的三个条件，实时打勾） ----
+	objective_panel = _make_panel(Vector2(22, 274), Vector2(252, 0))
+	root.add_child(objective_panel)
+	var ov := VBoxContainer.new()
+	ov.add_theme_constant_override("separation", 2)
+	objective_panel.add_child(ov)
+	obj_title = _make_label("区域目标", 16, Color(0.6, 0.85, 0.95))
+	ov.add_child(obj_title)
+	obj_node = _make_label("", 15, Color(0.85, 0.88, 0.92))
+	ov.add_child(obj_node)
+	obj_enemies = _make_label("", 15, Color(0.85, 0.88, 0.92))
+	ov.add_child(obj_enemies)
+	obj_pickups = _make_label("", 15, Color(0.85, 0.88, 0.92))
+	ov.add_child(obj_pickups)
+	obj_ready = _make_label("→ 区域已净化，前往区域门", 15, Color(1.0, 0.86, 0.3))
+	obj_ready.visible = false
+	ov.add_child(obj_ready)
+
 	weapon_bar = HBoxContainer.new()
 	weapon_bar.position = Vector2(240, 676)
 	weapon_bar.size = Vector2(800, 30)
@@ -225,6 +250,42 @@ func _process(_delta: float) -> void:
 		skill_label.text = "净化脉冲 [K]　能量不足"
 	else:
 		skill_label.text = "净化脉冲 [K]　就绪（消耗 %d 能量）" % int(cost)
+	_update_objectives()
+
+
+func _update_objectives() -> void:
+	## 轮询当前关卡的区域目标（重启能源节点 / 击败所有怪物 / 拾取所有装备），有变化才刷新
+	var main := get_tree().get_first_node_in_group("main")
+	if main == null:
+		return
+	var lvl: Node = main.get("current_level")
+	if lvl == null or not is_instance_valid(lvl) or not lvl.has_method("get_objectives"):
+		return
+	var o: Dictionary = lvl.get_objectives()
+	if o == _last_objectives:
+		return
+	_last_objectives = o
+	_render_objectives(o)
+
+
+func _render_objectives(o: Dictionary) -> void:
+	obj_title.text = "区域目标 · 「%s」" % String(o.get("region_name", ""))
+	var needs_node: bool = bool(o.get("needs_node", true))
+	obj_node.visible = needs_node
+	if needs_node:
+		_set_obj_line(obj_node, bool(o.get("node_done", false)), "重启能源节点", "")
+	var e_done: int = int(o.get("enemies_done", 0))
+	var e_total: int = int(o.get("enemies_total", 0))
+	_set_obj_line(obj_enemies, e_done >= e_total, "击败所有怪物", "（本区无）" if e_total == 0 else " %d/%d" % [e_done, e_total])
+	var p_done: int = int(o.get("pickups_done", 0))
+	var p_total: int = int(o.get("pickups_total", 0))
+	_set_obj_line(obj_pickups, p_done >= p_total, "拾取所有装备", "（本区无）" if p_total == 0 else " %d/%d" % [p_done, p_total])
+	obj_ready.visible = bool(o.get("ready", false))
+
+
+func _set_obj_line(label: Label, done: bool, text: String, suffix: String) -> void:
+	label.text = ("√ " if done else "× ") + text + suffix
+	label.add_theme_color_override("font_color", Color(0.55, 0.95, 0.7) if done else Color(0.88, 0.9, 0.94))
 
 
 func _on_hp_changed(hp: float, max_hp: float) -> void:

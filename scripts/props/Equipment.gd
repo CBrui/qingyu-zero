@@ -2,6 +2,8 @@ extends Node3D
 class_name EquipmentPickup
 ## 可拾取装备：靠近提示「按 E 装备」，交互后调用 GameState.equip()（技术文档 2.6）
 
+signal picked_up(item_id: String)
+
 var item_id: String = ""
 var region_id: String = ""
 var radius: float = 2.8
@@ -94,4 +96,5 @@ func interact(_player: Node) -> void:
 		FloatingText.spawn(get_parent(), global_position + Vector3(0, 1.8, 0), "已装备", Color(1.0, 0.85, 0.35), 40)
 	if region_id != "":
 		GameState.clear_region(region_id)
+	picked_up.emit(item_id)
 	queue_free()
