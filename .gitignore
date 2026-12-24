@@ -14,6 +14,12 @@ build/
 *.mov
 *.mkv
 
+# 大体积原始模型（881MB 整岛 GLB；走网盘/微信分发，不进 Git）
+assets/models/island/qingyu_island_full*
+assets/models/island/_preview*
+# 切区产物（5 个区域 GLB 约 87MB）进 Git：clone 下来就能跑
+assets/models/island/regions/_preview*
+
 # 系统与编辑器
 .DS_Store
 Thumbs.db
