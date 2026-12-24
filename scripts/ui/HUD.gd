@@ -26,6 +26,8 @@ var obj_node: Label
 var obj_enemies: Label
 var obj_pickups: Label
 var obj_ready: Label
+var mission_box: VBoxContainer
+var mission_labels: Array = []
 var _last_objectives: Dictionary = {}
 var weapon_title: Label
 var weapon_stats: Label
@@ -142,14 +144,19 @@ func _ready() -> void:
 	toast_label.modulate.a = 0.0
 	root.add_child(toast_label)
 
-	# ---- 左侧：区域目标（进入下一关的三个条件，实时打勾） ----
-	objective_panel = _make_panel(Vector2(22, 274), Vector2(252, 0))
+	# ---- 左侧：区域目标（整岛任务链动态清单 + 通行三条件汇总） ----
+	objective_panel = _make_panel(Vector2(22, 274), Vector2(300, 0))
 	root.add_child(objective_panel)
 	var ov := VBoxContainer.new()
 	ov.add_theme_constant_override("separation", 2)
 	objective_panel.add_child(ov)
 	obj_title = _make_label("区域目标", 16, Color(0.6, 0.85, 0.95))
 	ov.add_child(obj_title)
+	mission_box = VBoxContainer.new()
+	mission_box.add_theme_constant_override("separation", 1)
+	ov.add_child(mission_box)
+	var cond_title := _make_label("— 通行条件 —", 14, Color(0.5, 0.7, 0.8))
+	ov.add_child(cond_title)
 	obj_node = _make_label("", 15, Color(0.85, 0.88, 0.92))
 	ov.add_child(obj_node)
 	obj_enemies = _make_label("", 15, Color(0.85, 0.88, 0.92))
@@ -254,7 +261,7 @@ func _process(_delta: float) -> void:
 
 
 func _update_objectives() -> void:
-	## 轮询当前关卡的区域目标（重启能源节点 / 击败所有怪物 / 拾取所有装备），有变化才刷新
+	## 轮询当前关卡的任务链（顺序推进）+ 通行三条件，有变化才刷新
 	var main := get_tree().get_first_node_in_group("main")
 	if main == null:
 		return
@@ -262,14 +269,20 @@ func _update_objectives() -> void:
 	if lvl == null or not is_instance_valid(lvl) or not lvl.has_method("get_objectives"):
 		return
 	var o: Dictionary = lvl.get_objectives()
-	if o == _last_objectives:
+	# 玩家坐标按 1m 取整后再比：距离指引每米刷新一次，不逐帧重绘
+	var sig := o.duplicate(true)
+	var pp: Array = o.get("player_pos", [])
+	if pp.size() >= 2:
+		sig["player_pos"] = [round(float(pp[0])), round(float(pp[1]))]
+	if sig == _last_objectives:
 		return
-	_last_objectives = o
+	_last_objectives = sig
 	_render_objectives(o)
 
 
 func _render_objectives(o: Dictionary) -> void:
 	obj_title.text = "区域目标 · 「%s」" % String(o.get("region_name", ""))
+	_render_mission_lines(o)
 	var needs_node: bool = bool(o.get("needs_node", true))
 	obj_node.visible = needs_node
 	if needs_node:
@@ -281,6 +294,50 @@ func _render_objectives(o: Dictionary) -> void:
 	var p_total: int = int(o.get("pickups_total", 0))
 	_set_obj_line(obj_pickups, p_done >= p_total, "拾取所有装备", "（本区无）" if p_total == 0 else " %d/%d" % [p_done, p_total])
 	obj_ready.visible = bool(o.get("ready", false))
+	if obj_ready.visible:
+		obj_ready.text = "→ 区域已净化，前往区域门"
+
+
+func _render_mission_lines(o: Dictionary) -> void:
+	## 动态任务清单：√ 已完成 / ▶ 当前任务（带方位距离）/ · 待办
+	var missions: Array = o.get("missions", [])
+	while mission_labels.size() < missions.size():
+		var l := _make_label("", 15, Color(0.85, 0.88, 0.92))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(272, 0)
+		mission_box.add_child(l)
+		mission_labels.append(l)
+	for i in mission_labels.size():
+		var l: Label = mission_labels[i]
+		l.visible = i < missions.size()
+		if i >= missions.size():
+			continue
+		var m: Dictionary = missions[i]
+		var prefix := "√ " if bool(m.get("done", false)) else ("▶ " if bool(m.get("active", false)) else "· ")
+		var text: String = prefix + String(m.get("label", ""))
+		if bool(m.get("active", false)):
+			var hint := _direction_hint(o.get("player_pos", []), m.get("pos", []))
+			if hint != "":
+				text += "  " + hint
+		l.text = text
+		l.add_theme_color_override("font_color",
+			Color(0.55, 0.95, 0.7) if bool(m.get("done", false)) else
+			(Color(1.0, 0.86, 0.35) if bool(m.get("active", false)) else Color(0.62, 0.68, 0.74)))
+
+
+func _direction_hint(player_pos: Array, target_pos: Array) -> String:
+	## 当前任务地标相对玩家的方位与距离（相机固定从 +Z 看向 -Z：上=北/-Z，右=东/+X）
+	if player_pos.size() < 2 or target_pos.size() < 2:
+		return ""
+	var dx: float = float(target_pos[0]) - float(player_pos[0])
+	var dz: float = float(target_pos[1]) - float(player_pos[1])
+	var d: float = Vector2(dx, dz).length()
+	if d < 1.0:
+		return "就在附近"
+	var ang: float = atan2(dx, -dz)  # 0=北，顺时针增大
+	var names := ["北", "东北", "东", "东南", "南", "西南", "西", "西北"]
+	var idx: int = wrapi(int(round(ang / (TAU / 8.0))), 0, 8)
+	return "%s %dm" % [names[idx], int(round(d))]
 
 
 func _set_obj_line(label: Label, done: bool, text: String, suffix: String) -> void:

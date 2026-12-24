@@ -6,7 +6,7 @@ class_name EnergyNode
 signal destroyed(node: Node)
 
 ## 与敌人 / 角色同比例（×1.5）
-const MODEL_SCALE := 1.5
+const MODEL_SCALE := 1.0
 
 var max_hp: float = 60.0
 var hp: float = 60.0
@@ -124,7 +124,7 @@ func take_damage(amount: int, is_crit: bool = false, _source: Node = null) -> vo
 	_flash_timer = 0.12
 	var color := Color(1.0, 0.86, 0.25) if is_crit else Color(1.0, 0.9, 0.75)
 	var text: String = str(amount) + ("!" if is_crit else "")
-	FloatingText.spawn(get_parent(), global_position + Vector3(0, 4.6, 0), text, color, 46 if is_crit else 38)
+	FloatingText.spawn(get_parent(), global_position + Vector3(0, 3.0, 0), text, color, 46 if is_crit else 38)
 	if hp <= 0.0:
 		dead = true
 		visible = false

@@ -1,5 +1,7 @@
 extends LevelBase
-## 储能站核心（主路线 · 怪物区 3）：2 只过载电容兽；装备③ 储能推进靴；「盖娅」日志（剧情转折）
+## 储能站核心（主路线 · 怪物区 3）
+## 任务链「储能站核心溯源」：读「盖娅」日志 → 清电容兽 → 收装备 → 校验储能舱 → 重启节点。
+## 点位按整岛东北储能站区的陆地 / 舱列分布分配，见 data/missions.json。
 
 
 func _init() -> void:
@@ -18,30 +20,9 @@ func _fog_color() -> Color:
 	return Color(0.28, 0.4, 0.46)
 
 
-func _build_layout() -> void:
-	# 陆地是站区平台：X[-20,28] Z[-24,22]（北端收成窄岬角，南端渐窄），其余是海面。
-	add_spawn("start", Vector3(8, 0.05, 9.0))
-	add_spawn("beacon", Vector3(8, 0.05, 9.0))
-	add_spawn("checkpoint", Vector3(8, 0.05, 9.0))
-
-	# 怪物：怪③ 过载电容兽 ×2
-	add_enemy_spawn("capacitor_beast", Vector3(-10, 0.0, -2.0))
-	add_enemy_spawn("capacitor_beast", Vector3(10, 0.0, -7.0))
-
-	# 装备③ 储能推进靴 / 武器③ 过载电矛（站区北侧）
-	add_equipment_pickup("storage_boots", Vector3(0, 0, -16.0), "storage_core")
-	add_equipment_pickup("overload_spear", Vector3(-12, 0, -16.0), "storage_core")
-	# 能源节点（储能站核心的清洁能源节点）
-	add_power_node(Vector3(6.0, 0, 2.0))
-
-	# 「盖娅」日志终端（剧情转折）
-	add_terminal(Vector3(12.0, 0, 8.0), "按 E 读取「盖娅」日志", Callable(self, "_on_gaia_log"), Color(1.0, 0.55, 0.3))
-
-	# 通往岛心 · 污染母巢（北侧岬角）
-	add_gate("nest", Vector3(-2.0, 0, -22.0))
-
-
-func _on_gaia_log(_player: Node) -> void:
+func _on_site_interacted(site_id: String, _player: Node) -> void:
+	if site_id != "gaia_log":
+		return
 	var main := get_tree().get_first_node_in_group("main")
 	if main == null:
 		return

@@ -16,10 +16,12 @@
 /assets/vfx/                        @CBrui
 
 # ── 策划 · 数值与玩法机制（design）──────────────────────────
+# /data/ 含 data/missions.json（整岛任务地图 / 顺序任务链）
 /data/                              @CBrui
 /docs/design/                       @CBrui
 
 # ── 主程（lead）─────────────────────────────────────────────
+# tools/ 含 tools/mission_map.py（整岛坐标换算 / 陆地栅格 / BFS 校核）
 /project.godot                      @CBrui
 /scripts/autoload/                  @CBrui
 /scripts/systems/                   @CBrui

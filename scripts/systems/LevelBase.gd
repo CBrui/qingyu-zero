@@ -27,6 +27,10 @@ var island_collision: StaticBody3D = null
 var collider_stats: Dictionary = {}
 var sea: MeshInstance3D = null
 var ground_body: StaticBody3D = null
+var mission_system: MissionSystem = null
+var mission_layout: Dictionary = {}
+var mission_sites: Array = []
+var boss_defeated: bool = false
 var _enemy_scene_cache: Dictionary = {}
 
 
@@ -36,9 +40,14 @@ func _ready() -> void:
 	_build_environment()
 	_build_island_terrain()
 	_build_island_collision()
+	# 任务地点 / 怪物 / 装备 / 门统一由 data/missions.json（整岛地图）驱动
+	mission_system = MissionSystem.new()
+	mission_system.setup(region_id)
+	_apply_mission_layout()
 	_build_layout()
 	_spawn_player()
 	_spawn_enemies()
+	_sync_missions()
 	_check_ready()
 
 
@@ -47,6 +56,12 @@ func _ready() -> void:
 # =====================================================================
 
 func _build_layout() -> void:
+	## 子类可选：只放额外剧情 / 装饰，玩法点位已由 _apply_mission_layout() 生成
+	pass
+
+
+func _on_site_interacted(_site_id: String, _player: Node) -> void:
+	## 任务地标被校准后调用（子类可覆盖弹对话 / 记剧情）
 	pass
 
 
@@ -422,6 +437,83 @@ func add_box_collider(parent: Node3D, size: Vector3, pos: Vector3, color: Color 
 
 
 # =====================================================================
+# 任务地点（整张岛屿地图 → data/missions.json → 关卡局部坐标）
+# =====================================================================
+
+func _v3(p: Variant, y: float = 0.0) -> Vector3:
+	## 数据里的 [x, z] → 关卡局部坐标（米）；数据的 island_pos 是同一张整岛图上的模型坐标
+	if p is Array and p.size() >= 2:
+		return Vector3(float(p[0]), y, float(p[1]))
+	return Vector3.ZERO
+
+
+func _apply_mission_layout() -> void:
+	## 由 missions.json 生成全部玩法点位：出生 / 信标 / 怪物 / 装备 / 能源节点 / 门 / 任务地标。
+	## 关卡脚本不再硬编码坐标，改点位只需改策划数据（tools/mission_map.py --generate 可复核）。
+	mission_layout = GameState.mission_data(region_id)
+	if mission_layout.is_empty():
+		push_error("缺少任务布局：" + region_id)
+		return
+	var spawn_d: Dictionary = mission_layout.get("spawn", {})
+	var beacon_d: Dictionary = mission_layout.get("beacon", {})
+	var checkpoint_d: Dictionary = mission_layout.get("checkpoint", {})
+	add_spawn("start", _v3(spawn_d.get("pos", []), 0.05))
+	add_spawn("beacon", _v3(beacon_d.get("pos", []), 0.05))
+	add_spawn("checkpoint", _v3(checkpoint_d.get("pos", []), 0.05))
+	if bool(mission_layout.get("beacon_entity", false)):
+		add_beacon(region_id, _v3(beacon_d.get("pos", [])), bool(mission_layout.get("beacon_checkpoint", false)))
+	for e in mission_layout.get("enemies", []):
+		add_enemy_spawn(String(e.get("id", "")), _v3(e.get("pos", [])))
+	for p in mission_layout.get("pickups", []):
+		add_equipment_pickup(String(p.get("id", "")), _v3(p.get("pos", [])), String(p.get("region", "")))
+	needs_node = bool(mission_layout.get("needs_node", false))
+	if needs_node:
+		add_power_node(_v3(mission_layout.get("power_node", {}).get("pos", [])))
+	var gate: Variant = mission_layout.get("gate", null)
+	if gate is Dictionary:
+		add_gate(String(mission_layout.get("gate_target", "")), _v3(gate.get("pos", [])))
+	for s in mission_layout.get("sites", []):
+		var site: MissionSite = MissionSite.new()
+		site.setup_site(s, self)
+		site.name = "Site_" + String(s.get("id", ""))
+		site.position = _v3(s.get("pos", []))
+		add_child(site)
+		mission_sites.append(site)
+		if GameState.is_site_done(String(s.get("id", ""))):
+			site.call_deferred("mark_done")
+
+
+func _sync_missions() -> void:
+	## 把实时玩法状态同步到任务链：计数型目标允许提前达成，轮到该步时自动结算
+	if mission_system == null:
+		return
+	mission_system.set_condition("node", (not needs_node) or GameState.is_node_restarted(region_id))
+	mission_system.set_condition("clear", enemy_dead >= enemy_total)
+	mission_system.set_condition("recover", pickups_taken >= pickups_total)
+	mission_system.set_condition("boss", boss_defeated)
+	for c in mission_system.chain:
+		var sid := String(c.get("site", ""))
+		if sid != "":
+			mission_system.set_condition(String(c.get("id", "")), GameState.is_site_done(sid))
+	mission_system.sync()
+	if cleared:
+		# 重进已净化区域：任务链直接显示为全部完成，不要求重做
+		for c in mission_system.chain:
+			mission_system.set_condition(String(c.get("id", "")), true)
+		mission_system.sync()
+
+
+func complete_mission_site(site_id: String, site: Node = null) -> void:
+	GameState.complete_site(site_id)
+	if site != null and is_instance_valid(site) and site.has_method("mark_done"):
+		site.mark_done()
+	var e: Dictionary = mission_system.entry(site_id)
+	GameState.toast("已完成：%s" % String(e.get("label", site_id)))
+	_check_ready()
+	_on_site_interacted(site_id, player)
+
+
+# =====================================================================
 # 关卡元素
 # =====================================================================
 
@@ -433,9 +525,9 @@ func add_enemy_spawn(id: String, pos: Vector3) -> void:
 	enemy_spawns.append({"id": id, "pos": pos})
 
 
-func add_gate(target: String, pos: Vector3, gap: float = 8.0) -> void:
+func add_gate(target: String, pos: Vector3, gap: float = 6.0) -> void:
 	var gate: RegionGate = preload("res://scenes/props/RegionGate.tscn").instantiate()
-	gate.setup(target, Vector3(gap, 5.4, 0.9))
+	gate.setup(target, Vector3(gap, 4.4, 0.9))
 	gate.position = pos
 	add_child(gate)
 	# 门两侧的墙：从门洞边缘一直补到场地边界（按门的位置算，门不在 x=0 时也能对齐）
@@ -488,21 +580,28 @@ func _on_node_restarted(_node: Node) -> void:
 
 
 func is_advance_ready() -> bool:
-	## 进入下一关的三个条件：重启能源节点 + 击败所有怪物 + 拾取所有装备
-	var node_ok: bool = (not needs_node) or GameState.is_node_restarted(region_id)
-	return node_ok and enemy_dead >= enemy_total and pickups_taken >= pickups_total
+	## 进入下一关 = 本区任务链全部完成（含原三条件：重启能源节点 / 击败所有怪物 / 拾取所有装备，
+	## 以及按整岛地图分配的巡检-剧情地标）。任务链见 data/missions.json。
+	return mission_system != null and mission_system.is_all_done()
 
 
 func _check_ready() -> void:
+	_sync_missions()
 	if not cleared and is_advance_ready():
 		_clear_region()
 
 
 func get_objectives() -> Dictionary:
-	## 给 HUD 左侧「区域目标」面板实时显示进度
+	## 给 HUD 左侧「区域目标」面板实时显示：动态任务清单 + 三条件汇总
+	var ppos: Array = []
+	if player != null and is_instance_valid(player):
+		ppos = [player.global_position.x, player.global_position.z]
 	return {
 		"region": region_id,
 		"region_name": GameState.region_name(region_id),
+		"title": mission_system.title if mission_system != null else "",
+		"missions": mission_system.entries() if mission_system != null else [],
+		"player_pos": ppos,
 		"needs_node": needs_node,
 		"node_done": (not needs_node) or GameState.is_node_restarted(region_id),
 		"enemies_done": enemy_dead,
@@ -518,8 +617,8 @@ func add_terminal(pos: Vector3, prompt: String, action: Callable, color: Color =
 	t.prompt_text = prompt
 	t.action = action
 	t.position = pos
-	# 终端外观与角色同比例（×1.5）
-	t.scale = Vector3.ONE * 1.5
+	# 终端外观：人类尺度（1.0，高约 1.4m）
+	t.scale = Vector3.ONE * 1.0
 	add_child(t)
 	# 终端外观：底座 + 屏幕 + 发光
 	add_box_visual(t, Vector3(1.2, 1.4, 0.4), Vector3(0, 0.7, 0), Color(0.16, 0.2, 0.26))
@@ -615,6 +714,8 @@ func _spawn_enemies() -> void:
 
 func _on_enemy_died(e: Node) -> void:
 	enemy_dead += 1
+	if String(e.get("enemy_id")) == "nest_boss":
+		boss_defeated = true
 	_check_ready()
 	if String(e.get("enemy_id")) == "nest_boss":
 		_on_boss_defeated()

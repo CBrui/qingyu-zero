@@ -5,12 +5,12 @@ class_name PlayerController
 ## 攻击：J（Hitbox 判定）；技能：K「净化脉冲」（AoE）；交互：E
 
 const GRAVITY := 24.0
-## 人物比例：地图模型按全岛统一缩放（0.09566）放大后，机甲 / 道具同步 ×1.5，
-## 机甲高约 2.7m，与岛上建筑（4–8m）和 8.5m 宽的区域门比例协调。
-const BODY_SCALE := 1.5
-const CAM_OFFSET := Vector3(0.0, 7.0, 9.2)
+## 人物比例：按人类身高（1.75m）设定——地图模型是全岛统一缩放（0.09566）的真实岛屿，
+## 角色 / 敌人 / 道具都按 1:1 米制摆放（BODY_SCALE = 1.0，不再整体放大）。
+const BODY_SCALE := 1.0
+const CAM_OFFSET := Vector3(0.0, 5.6, 7.4)
 const DASH_TIME := 0.18
-const SKILL_RADIUS := 6.5
+const SKILL_RADIUS := 4.6
 
 var invincible_timer := 0.0
 var attack_cd := 0.0
@@ -63,10 +63,10 @@ func _ready() -> void:
 	hitbox = Hitbox.new()
 	var hb_shape := CollisionShape3D.new()
 	hitbox_shape = SphereShape3D.new()
-	hitbox_shape.radius = 1.95
+	hitbox_shape.radius = 1.45
 	hb_shape.shape = hitbox_shape
 	hitbox.add_child(hb_shape)
-	hitbox.position = Vector3(0, 1.0, -1.25)
+	hitbox.position = Vector3(0, 0.95, -1.0)
 	visual.add_child(hitbox)
 
 	camera = Camera3D.new()
@@ -111,7 +111,7 @@ func _mat(color: Color, emission: float = 0.0) -> StandardMaterial3D:
 ## 玩家模型（humanoid_mecha.glb，原始 2.5m 高）；缺失时退回灰盒几何体
 const PLAYER_MODEL_PATH := "res://assets/models/player/humanoid_mecha.glb"
 const PLAYER_MODEL_HEIGHT := 2.5
-const PLAYER_HEIGHT := 2.7
+const PLAYER_HEIGHT := 1.75
 
 
 func _build_visual() -> void:
@@ -133,8 +133,8 @@ func _build_visual() -> void:
 
 	# 右臂电能工具（挥击时转动；外观随当前武器切换，见 _update_weapon_visual）
 	weapon_pivot = Node3D.new()
-	# 武器挂点：真机模型右手位置（世界 ≈ 0.84, 1.29, -0.24）
-	weapon_pivot.position = Vector3(0.56, 0.86, -0.16)
+	# 武器挂点：真机模型右手位置（随 1.75m 身高换算：世界 ≈ 0.54, 0.84, -0.16）
+	weapon_pivot.position = Vector3(0.54, 0.84, -0.16)
 	visual.add_child(weapon_pivot)
 
 	arm_node = MeshInstance3D.new()
@@ -214,11 +214,12 @@ func _apply_weapon(show_text: bool) -> void:
 	range_scale = float(params.get("range_scale", 1.0))
 	damage_multiplier = float(params.get("damage_multiplier", 1.0))
 	if hitbox_shape != null:
-		hitbox_shape.radius = 1.95 * range_scale
-		hitbox.position = Vector3(0, 1.0, -1.25 * range_scale)
+		# 与 1.75m 人类尺度一致：基准判定半径 1.45m、前伸 1.0m（随武器 range_scale 缩放）
+		hitbox_shape.radius = 1.45 * range_scale
+		hitbox.position = Vector3(0, 0.95, -1.0 * range_scale)
 	_update_weapon_visual()
 	if show_text and get_parent() != null:
-		FloatingText.spawn(get_parent(), global_position + Vector3(0, 3.8, 0), GameState.active_weapon_name(), Color(0.55, 0.92, 1.0), 36)
+		FloatingText.spawn(get_parent(), global_position + Vector3(0, 2.5, 0), GameState.active_weapon_name(), Color(0.55, 0.92, 1.0), 36)
 
 
 func _update_weapon_visual() -> void:
@@ -368,7 +369,7 @@ func _start_attack() -> void:
 	arc_done = false
 	_play_swing_sfx()
 	# 自动面向最近的敌人，手感更稳
-	var nearest: Node3D = _nearest_damageable(6.5)
+	var nearest: Node3D = _nearest_damageable(5.0)
 	if nearest != null:
 		var to := nearest.global_position - global_position
 		to.y = 0.0
@@ -435,7 +436,7 @@ func _process_hits() -> void:
 			_play_hit_sfx(target)
 			_try_arc_aoe(target, int(res.damage))
 		else:
-			FloatingText.spawn(get_parent(), target.global_position + Vector3(0, 3.0, 0), "MISS", Color(0.78, 0.84, 0.9), 36)
+			FloatingText.spawn(get_parent(), target.global_position + Vector3(0, 2.1, 0), "MISS", Color(0.78, 0.84, 0.9), 36)
 
 
 func _try_arc_aoe(primary: Node, base_damage: int) -> void:
@@ -484,7 +485,7 @@ func _try_skill() -> void:
 		if res.get("hit", false):
 			node.take_damage(int(res.damage), bool(res.crit), self)
 		else:
-			FloatingText.spawn(get_parent(), node.global_position + Vector3(0, 3.0, 0), "MISS", Color(0.78, 0.84, 0.9), 36)
+			FloatingText.spawn(get_parent(), node.global_position + Vector3(0, 2.1, 0), "MISS", Color(0.78, 0.84, 0.9), 36)
 
 
 func _spawn_pulse_ring() -> void:
@@ -579,7 +580,7 @@ func receive_attack(enemy_attack_value: float, damage_type: String = "physical")
 	var resistance: float = float(GameState.stat_resistances.get(damage_type, 0.0))
 	var dmg: int = DamageCalculator.enemy_attack(enemy_attack_value, GameState.stat_defense, resistance)
 	GameState.damage_player(dmg)
-	FloatingText.spawn(get_parent(), global_position + Vector3(0, 2.9, 0), "-%d" % dmg, Color(1.0, 0.36, 0.3), 50)
+	FloatingText.spawn(get_parent(), global_position + Vector3(0, 2.0, 0), "-%d" % dmg, Color(1.0, 0.36, 0.3), 50)
 	AudioManager.play_sfx_global("hit_helmet", -2.0, randf_range(0.95, 1.05))
 
 
@@ -587,7 +588,7 @@ func receive_attack(enemy_attack_value: float, damage_type: String = "physical")
 # 交互
 # =====================================================================
 
-func _nearest_interactable(max_dist: float = 4.0) -> Node:
+func _nearest_interactable(max_dist: float = 2.8) -> Node:
 	var best: Node = null
 	var best_d: float = 9999.0
 	for n in get_tree().get_nodes_in_group("interactables"):
@@ -614,7 +615,7 @@ func _update_prompt() -> void:
 		if not is_instance_valid(gate) or bool(gate.get("opened")):
 			continue
 		var d: float = Vector2(gate.global_position.x - global_position.x, gate.global_position.z - global_position.z).length()
-		if d <= 6.5:
+		if d <= 4.5:
 			GameState.prompt_text = String(gate.get_locked_hint())
 			return
 	GameState.prompt_text = ""

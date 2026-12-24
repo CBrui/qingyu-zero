@@ -21,6 +21,9 @@ func _ready() -> void:
 	p0.global_position = Vector3(4, 0.05, 1.4)
 	await _wait(28)
 	await _shot("06_objective_before")
+	# 任务链：先完成码头调度塔简报，再重启配电节点，才能看到净化后的目标面板
+	GameState.complete_site("dock_briefing")
+	_main.current_level._check_ready()
 	_main.current_level.power_node.interact(p0)
 	await _wait(26)
 	await _shot("07_objective_after")

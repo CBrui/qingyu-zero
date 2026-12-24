@@ -18,6 +18,7 @@ const ENEMIES_PATH := "res://data/enemies.json"
 const EQUIPMENT_PATH := "res://data/equipment.json"
 const LEVEL_UP_PATH := "res://data/level_up.json"
 const REGIONS_PATH := "res://data/regions.json"
+const MISSIONS_PATH := "res://data/missions.json"
 
 # ---------- 数据表（只读） ----------
 var enemies_db: Dictionary = {}
@@ -25,6 +26,8 @@ var equipment_db: Dictionary = {}
 var regions_db: Dictionary = {}
 var regions_order: Array = []
 var level_cfg: Dictionary = {}
+var missions_db: Dictionary = {}
+var island_info: Dictionary = {}
 
 # ---------- 运行态 ----------
 var level: int = 1
@@ -44,6 +47,7 @@ var cleared_regions: Array = []
 var restarted_regions: Array = []
 var dropped_once: Array = []
 var story_seen: Array = []
+var completed_sites: Array = []
 var checkpoint_region: String = "dock"
 var current_region: String = "dock"
 var play_time: float = 0.0
@@ -110,6 +114,9 @@ func _load_data() -> void:
 		regions_db[rid] = item
 		regions_order.append(rid)
 	level_cfg = _read_json(LEVEL_UP_PATH)
+	var missions_data := _read_json(MISSIONS_PATH)
+	missions_db = missions_data.get("regions", {})
+	island_info = missions_data.get("island", {})
 
 
 # =====================================================================
@@ -165,6 +172,7 @@ func reset_new_game() -> void:
 	restarted_regions.clear()
 	dropped_once.clear()
 	story_seen.clear()
+	completed_sites.clear()
 	checkpoint_region = "dock"
 	current_region = "dock"
 	play_time = 0.0
@@ -423,6 +431,30 @@ func region_name(region_id: String) -> String:
 	return String(regions_db.get(region_id, {}).get("name", region_id))
 
 
+# ---------- 任务地点（整岛地图 / data/missions.json） ----------
+
+func mission_data(region_id: String) -> Dictionary:
+	## 该区的任务布局：地标（整岛坐标 + 关卡局部坐标）、点位、任务链
+	return missions_db.get(region_id, {})
+
+
+func is_site_done(site_id: String) -> bool:
+	return completed_sites.has(site_id)
+
+
+func complete_site(site_id: String) -> void:
+	if site_id != "" and not completed_sites.has(site_id):
+		completed_sites.append(site_id)
+
+
+func island_to_local(region_id: String, island_pos: Array) -> Vector3:
+	## 整岛模型坐标 → 关卡局部坐标（米）：与 tools/mission_map.py 的换算一致
+	var center: Array = island_info.get("regions", {}).get(region_id, {}).get("center", [0.0, 0.0])
+	var s: float = float(island_info.get("scale", 0.09566))
+	return Vector3((float(island_pos[0]) - float(center[0])) * s, 0.0,
+		(float(island_pos[1]) - float(center[1])) * s)
+
+
 func mark_story(story_id: String) -> void:
 	if not story_seen.has(story_id):
 		story_seen.append(story_id)
@@ -467,6 +499,7 @@ func to_save_dict() -> Dictionary:
 		"restarted_regions": restarted_regions.duplicate(),
 		"dropped_once": dropped_once.duplicate(),
 		"story_seen": story_seen.duplicate(),
+		"completed_sites": completed_sites.duplicate(),
 		"checkpoint_region": checkpoint_region,
 		"current_region": current_region,
 		"play_time": play_time,

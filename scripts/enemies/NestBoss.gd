@@ -14,7 +14,7 @@ var state: String = STATE_SHIELDED
 var nodes: Array = []
 var node_hp: float = 60.0
 var node_defense: float = 0.0
-var node_radius: float = 6.6
+var node_radius: float = 5.6
 var shield: MeshInstance3D
 var core_mesh_instance: MeshInstance3D
 var wave_ring: MeshInstance3D
@@ -202,7 +202,7 @@ func _summon() -> void:
 		return
 	for i in summon_count:
 		var ang: float = TAU * float(i) / float(max(1, summon_count)) + randf() * 0.8
-		var pos := global_position + Vector3(cos(ang) * 6.5, 0.0, sin(ang) * 6.5)
+		var pos := global_position + Vector3(cos(ang) * 5.0, 0.0, sin(ang) * 5.0)
 		var e := packed.instantiate()
 		get_parent().add_child(e)
 		e.global_position = Vector3(pos.x, 0.0, pos.z)
@@ -212,7 +212,7 @@ func _summon() -> void:
 
 func modify_incoming_damage(amount: int) -> int:
 	if state == STATE_SHIELDED:
-		FloatingText.spawn(get_parent(), global_position + Vector3(0, 8.4, 0), "护盾免疫", Color(1.0, 0.55, 0.45), 38)
+		FloatingText.spawn(get_parent(), global_position + Vector3(0, 5.6, 0), "护盾免疫", Color(1.0, 0.55, 0.45), 38)
 		AudioManager.play_sfx_global("boss_shield_hit")
 		return max(1, int(round(float(amount) * (1.0 - shield_reduction))))
 	return amount
@@ -248,7 +248,7 @@ func _break_shield() -> void:
 	wave_pending = false
 	wave_ring.visible = false
 	GameState.toast("护盾破碎！核心暴露，全力输出")
-	FloatingText.spawn(get_parent(), global_position + Vector3(0, 8.7, 0), "护盾破碎！", Color(0.45, 0.95, 1.0), 54)
+	FloatingText.spawn(get_parent(), global_position + Vector3(0, 5.8, 0), "护盾破碎！", Color(0.45, 0.95, 1.0), 54)
 	AudioManager.play_sfx_global("boss_shield_hit", 0.0, 0.8)
 	AudioManager.play_sfx_global("boss_rumble", -3.0)
 	shield_broken.emit()
@@ -265,7 +265,7 @@ func _re_shield() -> void:
 	wave_pending = false
 	wave_ring.visible = false
 	GameState.toast("污染母巢重新展开护盾！击破 3 个泄能节点")
-	FloatingText.spawn(get_parent(), global_position + Vector3(0, 8.7, 0), "重新展开护盾", Color(1.0, 0.5, 0.45), 44)
+	FloatingText.spawn(get_parent(), global_position + Vector3(0, 5.8, 0), "重新展开护盾", Color(1.0, 0.5, 0.45), 44)
 	AudioManager.play_sfx_global("boss_shield_hit", 0.0, 1.15)
 	AudioManager.play_sfx_global("boss_lowfreq", -4.0)
 

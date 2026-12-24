@@ -86,7 +86,7 @@ func _ready() -> void:
 	_label.font = load("res://assets/ui/default_font.tres")
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.font_size = 40
-	_label.pixel_size = 0.009
+	_label.pixel_size = 0.0075
 	_label.outline_size = 8
 	_label.outline_modulate = Color(0, 0, 0, 0.8)
 	_label.position = Vector3(0, gate_size.y + 0.9, 0)
@@ -135,7 +135,7 @@ func _physics_process(delta: float) -> void:
 	if player == null:
 		return
 	var d := Vector2(player.global_position.x - global_position.x, player.global_position.z - global_position.z).length()
-	if d <= 3.0:
+	if d <= 2.2:
 		_cooldown = 1.5
 		var main := get_tree().get_first_node_in_group("main")
 		if main != null and main.has_method("go_to_region"):

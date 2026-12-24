@@ -6,7 +6,7 @@ signal picked_up(item_id: String)
 
 var item_id: String = ""
 var region_id: String = ""
-var radius: float = 4.0
+var radius: float = 2.8
 var _t: float = 0.0
 var _visual: Node3D
 var _taken: bool = false
@@ -19,8 +19,8 @@ func setup(id: String, region: String = "") -> void:
 
 func _ready() -> void:
 	add_to_group("interactables")
-	# 与角色同比例（×1.5）
-	scale = Vector3.ONE * 1.5
+	# 人类尺度（1.0）
+	scale = Vector3.ONE * 1.0
 	_visual = Node3D.new()
 	add_child(_visual)
 

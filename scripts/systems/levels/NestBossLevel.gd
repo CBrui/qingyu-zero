@@ -1,10 +1,12 @@
 extends LevelBase
-## 岛心 · 污染母巢（Boss 区）：Boss「污染母巢」+ 三节点破盾；击败后进入「归零」结局
+## 岛心 · 污染母巢（Boss 区）
+## 任务链「岛心 · 归零」：先到母巢外环锚点登记，再击破护盾击败 Boss（三节点破盾）。
+## 点位按岛心中央地块分配，见 data/missions.json。
 
 
 func _init() -> void:
 	region_id = "nest"
-	needs_node = false  # Boss 区没有能源节点，击败污染母巢即通关
+	needs_node = false  # Boss 区没有能源节点（也由 missions.json 的 needs_node 决定）
 
 
 func _ground_color() -> Color:
@@ -17,19 +19,6 @@ func _sky_color() -> Color:
 
 func _fog_color() -> Color:
 	return Color(0.32, 0.2, 0.38)
-
-
-func _build_layout() -> void:
-	# 陆地范围约 X[-24,22] Z[-24,22]（岛心中央地块，基本铺满场地）
-	add_spawn("start", Vector3(4, 0.05, 14.0))
-	add_spawn("beacon", Vector3(-2, 0.05, 14.0))
-	add_spawn("checkpoint", Vector3(-2, 0.05, 14.0))
-
-	# 入口信标（Boss 战失败可直接在岛心入口重试）
-	add_beacon("nest", Vector3(-2, 0, 14.0), false)
-
-	# Boss：污染母巢（3 个泄能节点由 Boss 自己生成）
-	add_enemy_spawn("nest_boss", Vector3(0, 0, -4.0))
 
 
 func _on_boss_defeated() -> void:

@@ -39,7 +39,7 @@
     "dash": {
       "energy_cost": 20,
       "cooldown": 1.5,
-      "distance": 5.5
+      "distance": 4.0
     },
     "skill": {
       "id": "purify_pulse",

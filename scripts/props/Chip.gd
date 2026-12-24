@@ -14,8 +14,8 @@ func setup(exp_value: int) -> void:
 
 func _ready() -> void:
 	add_to_group("pickups")
-	# 与角色同比例（×1.5）
-	scale = Vector3.ONE * 1.5
+	# 人类尺度（1.0）
+	scale = Vector3.ONE * 1.0
 	_mi = MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.26, 0.26, 0.26)
@@ -41,10 +41,10 @@ func _physics_process(delta: float) -> void:
 	if player == null:
 		return
 	var d: float = global_position.distance_to(player.global_position)
-	if d < 5.0:
-		var target: Vector3 = player.global_position + Vector3(0, 1.4, 0)
+	if d < 4.0:
+		var target: Vector3 = player.global_position + Vector3(0, 0.9, 0)
 		global_position = global_position.lerp(target, clampf(delta * 9.0, 0.0, 1.0))
-	if d < 1.3:
+	if d < 0.9:
 		_collect()
 
 
@@ -54,5 +54,5 @@ func _collect() -> void:
 	_collected = true
 	AudioManager.play_sfx_global("pickup_chip")
 	GameState.add_exp(value)
-	FloatingText.spawn(get_parent(), global_position + Vector3(0, 1.6, 0), "+%d 经验" % value, Color(1.0, 0.85, 0.35), 34)
+	FloatingText.spawn(get_parent(), global_position + Vector3(0, 0.9, 0), "+%d 经验" % value, Color(1.0, 0.85, 0.35), 34)
 	queue_free()

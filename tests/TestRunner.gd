@@ -25,6 +25,7 @@ func _ready() -> void:
 	_test_equipment()
 	_test_weapons()
 	_test_regions()
+	_test_missions()
 	_test_drops()
 	AudioManager.sfx_played.connect(_on_sfx_counted)
 	await _test_audio()
@@ -120,6 +121,17 @@ func _points_clear(level: Node) -> Array:
 			if _rect_overlap(gp, rects, 0.0):
 				conflicts.append("gate@(%.1f,%.1f)" % [gp.x, gp.z])
 	return conflicts
+
+
+func _complete_sites(lvl: Node) -> void:
+	## 完成本区全部任务地标（按整岛地图分配的校准 / 剧情站点），不弹剧情对话，
+	## 让通行条件用例专注在三条件上；任务链本身由下面的专项用例覆盖。
+	for s in lvl.mission_sites:
+		var sid := String(s.get("site_id"))
+		GameState.complete_site(sid)
+		if is_instance_valid(s) and s.has_method("mark_done"):
+			s.mark_done()
+	lvl._check_ready()
 
 
 func _check(cond: bool, name: String, detail: String = "") -> void:
@@ -298,6 +310,122 @@ func _test_regions() -> void:
 	GameState.clear_region("solar_array")
 	_check(GameState.is_region_unlocked("wind_slope"), "净化光伏阵列 → 风电坡地解锁")
 	_check(GameState.is_region_unlocked("maintenance_tunnel"), "支线维修通道解锁")
+
+
+func _json_file(path: String) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if parsed is Dictionary:
+		return parsed
+	return {}
+
+
+func _test_missions() -> void:
+	print("\n== 整岛地图 · 任务地点与任务链（data/missions.json） ==")
+	var db: Dictionary = GameState.missions_db
+	_check(db.size() == 5, "整岛划分 5 个任务区", str(db.size()))
+	_check(_approx(float(GameState.island_info.get("scale", 0.0)), 0.09566), "全岛统一缩放 0.09566（同一张地图）")
+	var isize: Array = GameState.island_info.get("size_m", [])
+	_check(isize.size() == 2 and float(isize[0]) > 180.0 and float(isize[1]) > 130.0,
+		"整岛实际尺寸约 183×133m", str(isize))
+	var land_grid := _json_file("res://assets/models/island/regions/land_grid.json")
+	var colliders := _json_file("res://assets/models/island/regions/colliders.json")
+	_check(land_grid.get("regions", {}).size() == 5 and colliders.get("regions", {}).size() == 5,
+		"陆地栅格与碰撞数据覆盖 5 区")
+	var chain_total: int = 0
+	var site_total: int = 0
+	var coord_ok: bool = true
+	var bound_ok: bool = true
+	var terrain_ok: bool = true
+	var comp_ok: bool = true
+	var types: Dictionary = {}
+	for rid in db:
+		var R: Dictionary = db[rid]
+		var chain: Array = R.get("chain", [])
+		chain_total += chain.size()
+		for c in chain:
+			types[String(c.get("type", ""))] = true
+		var sites: Array = R.get("sites", [])
+		site_total += sites.size()
+		# 编成与 data/regions.json 一致（怪物数量、装备 id）
+		var reg: Dictionary = GameState.regions_db.get(rid, {})
+		var expect_enemies: int = 0
+		for m in reg.get("monsters", []):
+			expect_enemies += int(m.get("count", 0))
+		if R.get("enemies", []).size() != expect_enemies:
+			comp_ok = false
+		var expect_pickups: int = reg.get("pickups", []).size()
+		# 支线（branch_of）不单独占场景，拾取物挂在主区场景里
+		for bid in GameState.regions_db:
+			var br: Dictionary = GameState.regions_db[bid]
+			if String(br.get("branch_of", "")) == rid:
+				expect_pickups += br.get("pickups", []).size()
+		if R.get("pickups", []).size() != expect_pickups:
+			comp_ok = false
+		var pts: Array = []
+		for key in ["spawn", "beacon", "checkpoint", "power_node"]:
+			var p: Variant = R.get(key, null)
+			if p is Dictionary:
+				pts.append([p, false])
+		for key in ["enemies", "pickups", "sites"]:
+			for e in R.get(key, []):
+				pts.append([e, false])
+		var gate: Variant = R.get("gate", null)
+		if gate is Dictionary:
+			pts.append([gate, true])  # 门在陆缘，只校核坐标 / 边界
+		var rects: Array = colliders.get("regions", {}).get(rid, {}).get("obstacles", [])
+		var cells: Dictionary = {}
+		for cell in land_grid.get("regions", {}).get(rid, []):
+			cells["%d,%d" % [int(cell[0]), int(cell[1])]] = true
+		for pair in pts:
+			var p: Dictionary = pair[0]
+			var is_gate: bool = bool(pair[1])
+			var pos: Array = p.get("pos", [])
+			var ip: Array = p.get("island_pos", [])
+			if pos.size() < 2 or ip.size() < 2:
+				coord_ok = false
+				continue
+			var v: Vector3 = GameState.island_to_local(rid, ip)
+			if abs(v.x - float(pos[0])) > 0.1 or abs(v.z - float(pos[1])) > 0.1:
+				coord_ok = false
+			if abs(float(pos[0])) > 23.3 or abs(float(pos[1])) > 23.3:
+				bound_ok = false
+			if is_gate:
+				continue
+			if not cells.has("%d,%d" % [int(floor(float(pos[0]))), int(floor(float(pos[1])))]):
+				terrain_ok = false
+			for o in rects:
+				if abs(float(pos[0]) - float(o[0])) < float(o[2]) * 0.5 and abs(float(pos[1]) - float(o[1])) < float(o[3]) * 0.5:
+					terrain_ok = false
+	_check(chain_total >= 20 and site_total >= 9, "五区任务链 %d 步 / 任务地标 %d 处" % [chain_total, site_total],
+		"%d / %d" % [chain_total, site_total])
+	for t in ["survey", "story", "restart", "clear", "recover", "boss"]:
+		_check(types.has(t), "任务类型 %s 已被使用" % t)
+	_check(coord_ok, "全部点位的整岛坐标 ↔ 关卡局部坐标换算一致（误差 <0.1m）")
+	_check(bound_ok, "全部点位在 ±23.3 场地内")
+	_check(terrain_ok, "任务点位落在真实陆地栅格上且不压建筑 / 障碍盒")
+	_check(comp_ok, "怪物数量 / 装备拾取与 data/regions.json 编成一致")
+	# 任务链顺序推进（计数型目标允许提前达成，轮到时自动结算）
+	var ms := MissionSystem.new()
+	ms.setup("solar_array")
+	_check(ms.active_id() == "pv_west", "任务链从第一处地标开始（西侧汇流箱）")
+	ms.set_condition("clear", true)
+	ms.set_condition("node", true)
+	ms.sync()
+	_check(ms.active_id() == "pv_west", "提前清怪 / 重启节点不会跳过前置地标")
+	ms.set_condition("pv_west", true)
+	ms.sync()
+	_check(ms.active_id() == "pv_mid", "按地图顺序推进到中部连廊")
+	for id in ["pv_mid", "pv_east"]:
+		ms.set_condition(id, true)
+		ms.sync()
+	_check(ms.active_id() == "recover", "已满足的清怪条件轮到时自动结算，不要求重做")
+	ms.set_condition("recover", true)
+	ms.sync()
+	_check(ms.is_all_done(), "任务链全部完成才净化区域（含原通行三条件）")
+	_check(ms.entries().size() == 6, "HUD 可渲染 6 条动态任务清单", str(ms.entries().size()))
 
 
 func _test_drops() -> void:
@@ -532,7 +660,7 @@ func _test_integration() -> void:
 	# 拾取脉冲电刃 → 玩家冷却 / 判定范围 / HUD 实时更新
 	GameState.equip("pulse_blade")
 	await _frames(4)
-	_check(_approx(player.attack_cooldown, 0.42) and _approx(player.hitbox_shape.radius, 1.95), "切换武器后玩家冷却 / 判定范围同步（0.42s，×1.0）", "cd=%.2f r=%.2f" % [player.attack_cooldown, player.hitbox_shape.radius])
+	_check(_approx(player.attack_cooldown, 0.42) and _approx(player.hitbox_shape.radius, 1.45), "切换武器后玩家冷却 / 判定范围同步（0.42s，×1.0）", "cd=%.2f r=%.2f" % [player.attack_cooldown, player.hitbox_shape.radius])
 	_check(_main.hud.weapon_title.text.contains("脉冲电刃"), "装备面板实时切到脉冲电刃", _main.hud.weapon_title.text)
 	_check(_main.hud.weapon_stats.text.contains("攻击 +8") and _main.hud.weapon_stats.text.contains("电弧"), "面板实时显示电刃属性（攻击 +8 · 电弧 AOE）", _main.hud.weapon_stats.text)
 	_check(String(_main.hud.weapon_labels["pulse_blade"].text).begins_with("▶ 2"), "武器栏高亮当前槽位", _main.hud.weapon_labels["pulse_blade"].text)
@@ -546,7 +674,7 @@ func _test_integration() -> void:
 	# 净化重锤：冷却 0.75s、判定半径 ×1.35
 	GameState.equip("purify_hammer")
 	await _frames(4)
-	_check(_approx(player.attack_cooldown, 0.75) and abs(player.hitbox_shape.radius - 1.95 * 1.35) < 0.01, "净化重锤：冷却 0.75s，判定半径 ×1.35", "cd=%.2f r=%.2f" % [player.attack_cooldown, player.hitbox_shape.radius])
+	_check(_approx(player.attack_cooldown, 0.75) and abs(player.hitbox_shape.radius - 1.45 * 1.35) < 0.01, "净化重锤：冷却 0.75s，判定半径 ×1.35", "cd=%.2f r=%.2f" % [player.attack_cooldown, player.hitbox_shape.radius])
 	_check(_main.hud.weapon_title.text.contains("净化重锤") and _main.hud.weapon_stats.text.contains("范围 ×1.35"), "面板实时显示重锤属性（范围 ×1.35）", _main.hud.weapon_title.text + " / " + _main.hud.weapon_stats.text)
 	# 切回标准工具，保持后续测试的数值预期
 	await _tap_key(KEY_1)
@@ -571,24 +699,25 @@ func _test_integration() -> void:
 	Input.action_release("move_forward")
 	await _frames(4)
 	var sep_p1: float = Vector2(player.global_position.x - d1.global_position.x, player.global_position.z - d1.global_position.z).length()
-	_check(sep_p1 >= 1.1 and player.global_position.z > d1.global_position.z + 1.0, "玩家被敌人身体挡住，不能穿模",
+	# 人类尺度：玩家胶囊半径 0.45 + 无人机 0.4 = 0.85m，按这个量级取阈值
+	_check(sep_p1 >= 0.8 and player.global_position.z > d1.global_position.z + 0.7, "玩家被敌人身体挡住，不能穿模",
 		"玩家 z=%.2f 敌① z=%.2f 间距=%.2f" % [player.global_position.z, d1.global_position.z, sep_p1])
 	var sep_12: float = Vector2(d1.global_position.x - d2.global_position.x, d1.global_position.z - d2.global_position.z).length()
-	_check(sep_12 >= 1.0, "敌人之间互相阻挡（不重叠）", "间距=%.2f" % sep_12)
+	_check(sep_12 >= 0.75, "敌人之间互相阻挡（不重叠）", "间距=%.2f" % sep_12)
 	var sep_p2: float = Vector2(player.global_position.x - d2.global_position.x, player.global_position.z - d2.global_position.z).length()
-	_check(sep_p2 >= 1.1, "第二只敌人也无法挤进玩家身体", "间距=%.2f" % sep_p2)
+	_check(sep_p2 >= 0.8, "第二只敌人也无法挤进玩家身体", "间距=%.2f" % sep_p2)
 	d1.queue_free()
 	d2.queue_free()
 	await _frames(4)
 
-	# 体型与碰撞模型（×1.5）：玩家胶囊 / 敌人碰撞与受击盒 / 交互半径
+	# 体型与碰撞模型（1.0 人类尺度）：玩家胶囊 / 敌人碰撞与受击盒 / 交互半径
 	var pcol: CollisionShape3D = null
 	for c in player.get_children():
 		if c is CollisionShape3D and c.shape is CapsuleShape3D:
 			pcol = c
-	_check(pcol != null and _approx((pcol.shape as CapsuleShape3D).radius, 0.675) and _approx((pcol.shape as CapsuleShape3D).height, 2.55),
-		"玩家碰撞胶囊 ×1.5（半径 0.675 · 高 2.55）", str((pcol.shape as CapsuleShape3D).radius) if pcol != null else "none")
-	_check(pcol != null and _approx(pcol.position.y, 1.275), "玩家碰撞胶囊中心随体型抬高（y=1.275）", str(pcol.position.y) if pcol != null else "none")
+	_check(pcol != null and _approx((pcol.shape as CapsuleShape3D).radius, 0.45) and _approx((pcol.shape as CapsuleShape3D).height, 1.7),
+		"玩家碰撞胶囊按人类身高（半径 0.45 · 高 1.7）", str((pcol.shape as CapsuleShape3D).radius) if pcol != null else "none")
+	_check(pcol != null and _approx(pcol.position.y, 0.85), "玩家碰撞胶囊中心 y=0.85（1.75m 身高）", str(pcol.position.y) if pcol != null else "none")
 	var drone_probe: Node = load("res://scenes/enemies/Drone.tscn").instantiate()
 	_main.current_level.add_child(drone_probe)
 	drone_probe.setup("drone", "dock")
@@ -602,16 +731,16 @@ func _test_integration() -> void:
 			for hc in c.get_children():
 				if hc is CollisionShape3D and hc.shape is SphereShape3D:
 					dhurt = hc.shape
-	_check(dcol != null and _approx((dcol.shape as CapsuleShape3D).radius, 0.6) and _approx((dcol.shape as CapsuleShape3D).height, 1.8),
-		"无人机碰撞胶囊 ×1.5（半径 0.6 · 高 1.8）", str((dcol.shape as CapsuleShape3D).radius) if dcol != null else "none")
-	_check(dhurt != null and _approx(dhurt.radius, 1.275), "无人机受击盒半径 ×1.5（1.275）", str(dhurt.radius) if dhurt != null else "none")
-	_check(_approx(drone_probe._visual.scale.x, 1.5), "敌人外观整体缩放 ×1.5", str(drone_probe._visual.scale.x))
+	_check(dcol != null and _approx((dcol.shape as CapsuleShape3D).radius, 0.4) and _approx((dcol.shape as CapsuleShape3D).height, 1.2),
+		"无人机碰撞胶囊按人类尺度（半径 0.4 · 高 1.2）", str((dcol.shape as CapsuleShape3D).radius) if dcol != null else "none")
+	_check(dhurt != null and _approx(dhurt.radius, 0.85), "无人机受击盒半径 0.85（1.0 米制）", str(dhurt.radius) if dhurt != null else "none")
+	_check(_approx(drone_probe._visual.scale.x, 1.0), "敌人外观按 1.0 米制缩放", str(drone_probe._visual.scale.x))
 	drone_probe.queue_free()
 	await _frames(2)
 	_check(player.visual.get_node_or_null("MechaModel") != null, "玩家外观使用 humanoid_mecha.glb 模型")
-	_check(player.visual.get_node_or_null("MechaModel") != null and _approx(player.visual.get_node("MechaModel").scale.x, 0.72, 0.01), "机甲模型局部缩放 0.72（世界身高 2.7m）", str(player.visual.get_node("MechaModel").scale.x) if player.visual.get_node_or_null("MechaModel") != null else "none")
-	_check(_approx(player.skill_radius, 6.5), "净化脉冲范围 ×1.5（6.5m）", str(player.skill_radius))
-	_check(_main.current_level.power_node != null and _approx(_main.current_level.power_node.radius, 4.0), "能源节点交互半径 ×1.5（4.0m）", str(_main.current_level.power_node.radius))
+	_check(player.visual.get_node_or_null("MechaModel") != null and _approx(player.visual.get_node("MechaModel").scale.x, 0.7, 0.01), "机甲模型局部缩放 0.7（世界身高 1.75m，符合人类身高比例）", str(player.visual.get_node("MechaModel").scale.x) if player.visual.get_node_or_null("MechaModel") != null else "none")
+	_check(_approx(player.skill_radius, 4.6), "净化脉冲范围按人类尺度（4.6m）", str(player.skill_radius))
+	_check(_main.current_level.power_node != null and _approx(_main.current_level.power_node.radius, 2.9), "能源节点交互半径按人类尺度（2.9m）", str(_main.current_level.power_node.radius))
 
 	print("\n== 集成：地形碰撞（建筑 / 岸线）与场景细节 ==")
 	var dock_lvl: Node = _main.current_level
@@ -664,6 +793,9 @@ func _test_integration() -> void:
 	_check(_main.hud.obj_title.text.contains("码头"), "左侧「区域目标」显示当前区域", _main.hud.obj_title.text)
 	_check(_main.hud.obj_node.text.begins_with("×"), "未重启时目标显示 ×", _main.hud.obj_node.text)
 	_check(_main.hud.obj_enemies.text.begins_with("√") and _main.hud.obj_pickups.text.begins_with("√"), "无怪物 / 无装备的区域自动满足另外两项", _main.hud.obj_enemies.text + " | " + _main.hud.obj_pickups.text)
+	_check(_main.hud.mission_labels.size() >= 2 and _main.hud.mission_labels[0].text.begins_with("▶"),
+		"HUD 动态任务清单高亮当前任务", _main.hud.mission_labels[0].text if not _main.hud.mission_labels.is_empty() else "none")
+	_complete_sites(dock_level)
 	dock_level.power_node.interact(player)
 	await _frames(4)
 	_check(GameState.is_node_restarted("dock") and GameState.is_region_cleared("dock"), "重启能源节点 → 三项满足 → 码头净化")
@@ -691,6 +823,21 @@ func _test_integration() -> void:
 	var level: Node = _main.current_level
 	player = level.player
 	_check(AudioManager.current_scene_id == "combat", "光伏阵列进入战斗音效场景（combat）", AudioManager.current_scene_id)
+	# 任务链顺序：未轮到的地标不可越序交互
+	if level.mission_sites.size() >= 2:
+		var first_site: Node = level.mission_sites[0]
+		var later_site: Node = level.mission_sites[1]
+		var fsid := String(first_site.get("site_id"))
+		var lsid := String(later_site.get("site_id"))
+		_check(level.mission_system.active_id() == fsid, "进入光伏阵列时当前任务为第一处地标", level.mission_system.active_id())
+		_check(String(later_site.get_prompt()).contains("先完成当前任务"), "未轮到的地标提示先完成当前任务")
+		later_site.interact(player)
+		_check(not GameState.is_site_done(lsid), "越序交互无效（后续地标保持未完成）")
+		_check(String(first_site.get_prompt()).begins_with("按 E"), "当前任务地标显示按 E 提示")
+		first_site.interact(player)
+		_check(GameState.is_site_done(fsid) and level.mission_system.is_done(fsid), "按 E 校准地标后任务推进")
+		_check(String(first_site.get_prompt()) == "", "已完成地标不再显示交互提示")
+	_complete_sites(level)
 	var enemies: Array = get_tree().get_nodes_in_group("enemies")
 	_check(enemies.size() == 3, "光伏阵列生成 3 只漏电巡检无人机", str(enemies.size()))
 
@@ -825,6 +972,7 @@ func _test_integration() -> void:
 	print("\n== 集成：岛心 Boss / 三节点破盾（T4） ==")
 	await _main.go_to_region("nest", "start")
 	await _frames(6)
+	_complete_sites(_main.current_level)
 	_check(AudioManager.current_scene_id == "boss", "岛心进入 Boss 音效场景（boss）", AudioManager.current_scene_id)
 	var boss: Node = null
 	for e in get_tree().get_nodes_in_group("enemies"):

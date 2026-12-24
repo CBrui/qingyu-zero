@@ -8,7 +8,7 @@ signal restarted(node: Node)
 const FONT_PATH := "res://assets/ui/default_font.tres"
 
 var region_id: String = ""
-var radius: float = 4.0
+var radius: float = 2.9
 var is_on: bool = false
 var _t: float = 0.0
 var _core_mat: StandardMaterial3D
@@ -23,8 +23,8 @@ func setup(rid: String) -> void:
 
 func _ready() -> void:
 	add_to_group("interactables")
-	# 与角色同比例（×1.5）：基座约 1.8m、总高约 5.5m
-	scale = Vector3.ONE * 1.5
+	# 人类尺度（1.0）：基座约 1.8m 宽、总高约 3.7m
+	scale = Vector3.ONE * 1.0
 	is_on = GameState.is_node_restarted(region_id)
 
 	var dark := StandardMaterial3D.new()
@@ -142,7 +142,7 @@ func interact(_player: Node) -> void:
 	GameState.restart_energy_node(region_id)
 	_apply_visual()
 	AudioManager.play_sfx_global("powerup", -2.0)
-	FloatingText.spawn(get_parent(), global_position + Vector3(0, 4.4, 0), "能源节点已重启", Color(0.45, 0.95, 1.0), 38)
+	FloatingText.spawn(get_parent(), global_position + Vector3(0, 2.9, 0), "能源节点已重启", Color(0.45, 0.95, 1.0), 38)
 	GameState.toast("「%s」能源节点已重启" % GameState.region_name(region_id))
 	restarted.emit(self)
 

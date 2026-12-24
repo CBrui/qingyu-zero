@@ -11,8 +11,8 @@ var speed: float = 8.0
 
 
 func _ready() -> void:
-	# 与角色同比例放大（×1.5）
-	scale = Vector3.ONE * 1.5
+	# 与角色同比例（1.0：1.75m 人类尺度）
+	scale = Vector3.ONE * 1.0
 	var mi := MeshInstance3D.new()
 	var mesh := SphereMesh.new()
 	mesh.radius = 0.26
@@ -33,7 +33,7 @@ func setup(p_target: Node3D, p_speed: float, p_damage: float, p_type: String = "
 	damage = p_damage
 	damage_type = p_type
 	if target != null and is_instance_valid(target):
-		var aim: Vector3 = (target.global_position + Vector3(0, 1.5, 0)) - global_position
+		var aim: Vector3 = (target.global_position + Vector3(0, 1.0, 0)) - global_position
 		velocity = aim.normalized() * speed
 
 
@@ -44,7 +44,7 @@ func _physics_process(delta: float) -> void:
 		return
 	global_position += velocity * delta
 	if target != null and is_instance_valid(target):
-		if global_position.distance_to(target.global_position + Vector3(0, 1.5, 0)) <= 1.45:
+		if global_position.distance_to(target.global_position + Vector3(0, 1.0, 0)) <= 0.95:
 			if target.has_method("receive_attack"):
 				target.receive_attack(damage, damage_type)
 			queue_free()
