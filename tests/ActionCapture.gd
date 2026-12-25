@@ -31,6 +31,19 @@ func _ready() -> void:
 	p.cam_yaw = 0.0
 	await _wait(45)
 
+	# 右键锁敌：在玩家前方放一只无人机并锁定，拍头顶 LockMarker 标记
+	var drone: Node = load("res://scenes/enemies/Drone.tscn").instantiate()
+	drone.setup("drone", "dock")
+	_main.current_level.add_child(drone)
+	drone.global_position = p.global_position + Vector3(3.5, 0.0, -3.5)
+	await _wait(6)
+	p._toggle_lock()
+	await _wait(12)
+	await _shot("action_lock")
+	p._clear_lock()
+	drone.queue_free()
+	await _wait(6)
+
 	# run（移动：步频起伏 + 侧摆 + 前倾）
 	Input.action_press("move_forward")
 	await _wait(18)

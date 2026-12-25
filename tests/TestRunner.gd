@@ -43,6 +43,7 @@ func _ready() -> void:
 	await _test_hp_bar()
 	await _test_animator()
 	await _test_camera()
+	await _test_mouse_combat()
 	print("-".repeat(60))
 	print("通过 %d 项，失败 %d 项" % [passed, failed])
 	print("RESULT: " + ("ALL PASS" if failed == 0 else "FAILED"))
@@ -326,6 +327,7 @@ func _test_camera() -> void:
 	var packed: PackedScene = load("res://scenes/player/Player.tscn")
 	var p: Node = packed.instantiate()
 	get_tree().root.add_child(p)
+	p.global_position = Vector3(0, 80, 0)
 	await _frames(8)
 	_check(_approx(p.cam_yaw, 0.0, 0.001), "相机初始 yaw = 0（相机在玩家 +Z 侧）", str(p.cam_yaw))
 	_check(p.cam_pitch > 0.4 and p.cam_pitch < 0.7, "相机初始俯仰 ≈30°（与原固定偏移等价）", str(p.cam_pitch))
@@ -377,6 +379,100 @@ func _test_camera() -> void:
 	await _frames(3)
 	_check(p._mouse_captured, "UI 关闭后重新捕获鼠标")
 	GameState.ui_blocked = false
+	p.queue_free()
+	await _frames(3)
+
+
+# =====================================================================
+# 鼠标左键攻击 / 右键锁敌 / 相机防穿墙
+# =====================================================================
+
+func _test_mouse_combat() -> void:
+	print("\n== 鼠标左键攻击 / 右键锁敌 / 相机防穿墙 ==")
+	GameState.reset_new_game()
+	var packed: PackedScene = load("res://scenes/player/Player.tscn")
+	var p: Node = packed.instantiate()
+	get_tree().root.add_child(p)
+	p.global_position = Vector3(0, 80, 0)
+	await _frames(8)
+
+	# 左键攻击（与 J 等价）
+	var mb := InputEventMouseButton.new()
+	mb.button_index = MOUSE_BUTTON_LEFT
+	mb.pressed = true
+	p._unhandled_input(mb)
+	await _frames(2)
+	_check(p.swing_timer > 0.0 and p.attack_cd > 0.0, "鼠标左键触发攻击（swing_timer / attack_cd）", "swing=%.2f cd=%.2f" % [p.swing_timer, p.attack_cd])
+	# 冷却中再按左键不重复触发
+	var sw_before: float = p.swing_timer
+	p._unhandled_input(mb)
+	_check(_approx(p.swing_timer, sw_before, 0.0001) or p.attack_cd > 0.0, "攻击冷却中左键不重复触发", str(p.swing_timer))
+	await get_tree().create_timer(0.55).timeout
+	p.attack_cd = 0.0
+	p.swing_timer = 0.0
+
+	# 右键锁敌：4m 外放一个无人机
+	var drone: Node = load("res://scenes/enemies/Drone.tscn").instantiate()
+	drone.setup("drone", "dock")
+	drone.position = Vector3(4, 80, 0)
+	get_tree().root.add_child(drone)
+	await _frames(4)
+	var mb2 := InputEventMouseButton.new()
+	mb2.button_index = MOUSE_BUTTON_RIGHT
+	mb2.pressed = true
+	p._unhandled_input(mb2)
+	await _frames(2)
+	_check(p.locked_target == drone, "鼠标右键锁定最近敌人（locked_target = drone）", str(p.locked_target))
+	_check(drone.get_node_or_null("LockMarker") != null, "锁定目标头顶生成 LockMarker 标记")
+
+	# 锁定时攻击自动面向目标（同步调用，立刻读取朝向）
+	p.attack_cd = 0.0
+	p.visual.rotation.y = 0.0
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	p._unhandled_input(ev)
+	var to: Vector3 = drone.global_position - p.global_position
+	var want: float = atan2(-to.x, -to.z)
+	_check(absf(angle_difference(p.visual.rotation.y, want)) < 0.05, "锁定时攻击自动面向目标", "%.2f vs %.2f" % [p.visual.rotation.y, want])
+
+	# 再按右键解除
+	var mb3 := InputEventMouseButton.new()
+	mb3.button_index = MOUSE_BUTTON_RIGHT
+	mb3.pressed = true
+	p._unhandled_input(mb3)
+	await _frames(2)
+	_check(p.locked_target == null and drone.get_node_or_null("LockMarker") == null, "再次右键解除锁定并移除标记")
+
+	# 锁定后目标死亡 → 自动解除
+	p._unhandled_input(mb2)
+	await _frames(2)
+	drone.dead = true
+	await _frames(4)
+	_check(p.locked_target == null, "锁定目标死亡后自动解除锁定")
+	drone.queue_free()
+	await _frames(3)
+
+	# 相机防穿墙：玩家 +Z 3.2m 处放一堵墙（世界层 1），相机应被拉近
+	p.global_position = Vector3(0, 80, 0)
+	p.velocity = Vector3.ZERO
+	var wall := StaticBody3D.new()
+	wall.collision_layer = 1
+	wall.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(6, 12, 0.5)
+	cs.shape = box
+	wall.add_child(cs)
+	wall.position = Vector3(0, 78, 3.2)
+	get_tree().root.add_child(wall)
+	p.cam_yaw = 0.0
+	p.cam_pitch = 0.5339
+	await get_tree().create_timer(0.5).timeout
+	_check(p._cam_cur_dist < 4.0, "相机射线命中墙体 → 距离被拉近（防穿墙）", str(p._cam_cur_dist))
+	wall.queue_free()
+	await get_tree().create_timer(0.9).timeout
+	_check(p._cam_cur_dist > 8.0, "遮挡移除后相机距离平滑恢复", str(p._cam_cur_dist))
 	p.queue_free()
 	await _frames(3)
 

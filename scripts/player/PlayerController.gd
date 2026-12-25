@@ -17,6 +17,11 @@ const CAM_OFFSET := Vector3(0.0, 6.4, 8.8)
 const CAM_PITCH_MIN := 0.16
 const CAM_PITCH_MAX := 1.15
 const MOUSE_SENS := 0.0026
+## 相机防穿墙：射线命中世界后与墙面保留的间距、最近距离
+const CAM_WALL_MARGIN := 0.35
+const CAM_MIN_DIST := 2.0
+## 右键锁敌范围
+const LOCK_RANGE := 14.0
 const DASH_TIME := 0.18
 const SKILL_RADIUS := 4.6
 ## 固定移动速度（角色没有“速度”属性）
@@ -57,7 +62,11 @@ var _camera_trauma: float = 0.0
 var cam_yaw := 0.0
 var cam_pitch := 0.5339
 var cam_dist := 10.22
+var _cam_cur_dist := 10.22
 var _mouse_captured := false
+## 右键锁定的目标与头顶标记
+var locked_target: Node3D = null
+var _lock_marker: MeshInstance3D = null
 
 
 func _ready() -> void:
@@ -97,6 +106,7 @@ func _ready() -> void:
 	cam_yaw = 0.0
 	cam_pitch = atan2(CAM_OFFSET.y - 1.2 * BODY_SCALE, Vector2(CAM_OFFSET.x, CAM_OFFSET.z).length())
 	cam_dist = Vector3(CAM_OFFSET.x, CAM_OFFSET.y - 1.2 * BODY_SCALE, CAM_OFFSET.z).length()
+	_cam_cur_dist = cam_dist
 	camera.global_position = global_position + CAM_OFFSET
 	camera.look_at(global_position + Vector3(0, 1.2 * BODY_SCALE, 0), Vector3.UP)
 
@@ -286,6 +296,9 @@ func _style_weapon(arm_size: Vector3, tip_size: Vector3, arm_color: Color, arm_e
 
 func _physics_process(delta: float) -> void:
 	_sync_mouse_mode()
+	# 锁定目标失效（死亡 / 被移除）自动解除
+	if locked_target != null and (not is_instance_valid(locked_target) or locked_target.get("dead") == true):
+		_clear_lock()
 	if _dead:
 		AudioManager.stop_footstep_loop()
 		_stop_dash_sfx()
@@ -394,13 +407,17 @@ func add_camera_shake(amount: float) -> void:
 
 
 func _update_camera(delta: float) -> void:
-	# 鼠标轨道相机：以玩家（脚上 1.2m）为焦点，按 yaw / pitch 绕球面，距离 cam_dist
+	# 鼠标轨道相机：以玩家（脚上 1.2m）为焦点，按 yaw / pitch 绕球面；射线防穿墙
 	var focus := global_position + Vector3(0.0, 1.2 * BODY_SCALE, 0.0)
-	var offset := Vector3(
+	var dir := Vector3(
 		sin(cam_yaw) * cos(cam_pitch),
 		sin(cam_pitch),
-		cos(cam_yaw) * cos(cam_pitch)) * cam_dist
-	var target := focus + offset
+		cos(cam_yaw) * cos(cam_pitch))
+	var want_dist: float = _ray_cam_dist(focus, dir, cam_dist)
+	# 遮挡时快速拉近，遮挡解除后缓慢回弹
+	var rate: float = 20.0 if want_dist < _cam_cur_dist else 4.0
+	_cam_cur_dist = lerpf(_cam_cur_dist, want_dist, 1.0 - exp(-rate * delta))
+	var target := focus + dir * _cam_cur_dist
 	var k: float = 1.0 - exp(-7.0 * delta)
 	camera.global_position = camera.global_position.lerp(target, k)
 	camera.look_at(focus, Vector3.UP)
@@ -411,16 +428,89 @@ func _update_camera(delta: float) -> void:
 		camera.rotate_object_local(Vector3.FORWARD, randf_range(-1.0, 1.0) * 0.04 * s)
 
 
-## 鼠标转动视角：捕获状态下鼠标移动改 yaw / pitch（pitch 限制 9°–66°）
+## 防穿墙：从焦点沿相机方向打一条射线（只撞世界层 1），命中则返回墙前距离
+func _ray_cam_dist(focus: Vector3, dir: Vector3, want: float) -> float:
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return want
+	var q := PhysicsRayQueryParameters3D.create(focus, focus + dir * want, 1)
+	q.exclude = [get_rid()]
+	var hit: Dictionary = space.intersect_ray(q)
+	if hit.is_empty():
+		return want
+	var d: float = focus.distance_to(hit.position) - CAM_WALL_MARGIN
+	return clampf(d, CAM_MIN_DIST, want)
+
+
+## 鼠标操控：移动转视角；左键攻击（未捕获时点击重新捕获）；右键锁敌 / 解除
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and _mouse_captured:
 		var mm: InputEventMouseMotion = event
 		cam_yaw -= mm.relative.x * MOUSE_SENS
 		cam_pitch = clampf(cam_pitch + mm.relative.y * MOUSE_SENS, CAM_PITCH_MIN, CAM_PITCH_MAX)
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		# 点击窗口重新捕获鼠标（UI 关闭 / 失焦后）
-		if not (GameState.ui_blocked or GameState.game_over or GameState.victory or _dead):
-			_sync_mouse_mode()
+	elif event is InputEventMouseButton and event.pressed:
+		var mb: InputEventMouseButton = event
+		var blocked: bool = GameState.ui_blocked or GameState.game_over or GameState.victory or _dead
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if _mouse_captured:
+				# 左键攻击（与 J 等价）
+				if not blocked and attack_cd <= 0.0:
+					_start_attack()
+			elif not blocked:
+				# 点击窗口重新捕获鼠标（UI 关闭 / 失焦后）
+				_sync_mouse_mode()
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and _mouse_captured and not blocked:
+			_toggle_lock()
+
+
+## 右键锁敌：未锁定 → 锁定附近最近目标；已锁定 → 解除
+func _toggle_lock() -> void:
+	if locked_target != null and is_instance_valid(locked_target) and locked_target.get("dead") != true:
+		_clear_lock()
+		GameState.toast("已解除锁定")
+		return
+	var t: Node3D = _nearest_damageable(LOCK_RANGE)
+	if t == null:
+		GameState.toast("附近没有可锁定的目标")
+		return
+	_set_lock(t)
+
+
+func _set_lock(t: Node3D) -> void:
+	_clear_lock()
+	locked_target = t
+	_lock_marker = _make_lock_marker()
+	var y := 3.8 if String(t.get("enemy_id")) == "nest_boss" else 2.3
+	_lock_marker.position = Vector3(0.0, y, 0.0)
+	t.add_child(_lock_marker)
+	GameState.toast("已锁定目标（右键解除）")
+
+
+func _clear_lock() -> void:
+	if _lock_marker != null and is_instance_valid(_lock_marker):
+		_lock_marker.queue_free()
+	_lock_marker = null
+	locked_target = null
+
+
+## 锁定标记：目标头顶的红色光环（圆环，俯视不挡目标）
+func _make_lock_marker() -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.name = "LockMarker"
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = 0.55
+	mesh.outer_radius = 0.74
+	mesh.rings = 24
+	mesh.ring_segments = 8
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.32, 0.28)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.28, 0.22)
+	mat.emission_energy_multiplier = 2.6
+	mesh.material = mat
+	m.mesh = mesh
+	return m
 
 
 ## 鼠标模式：可操作时捕获（鼠标转动视角），UI 弹窗 / 结算 / 死亡时释放以便点击按钮
@@ -444,10 +534,14 @@ func _start_attack() -> void:
 	_play_swing_sfx()
 	if animator != null:
 		animator.play_swing_arc(GameState.active_weapon)
-	# 自动面向最近的敌人，手感更稳
-	var nearest: Node3D = _nearest_damageable(5.0)
-	if nearest != null:
-		var to := nearest.global_position - global_position
+	# 自动面向：优先右键锁定的目标，否则最近的敌人，手感更稳
+	var aim: Node3D = null
+	if locked_target != null and is_instance_valid(locked_target) and locked_target.get("dead") != true:
+		aim = locked_target
+	else:
+		aim = _nearest_damageable(5.0)
+	if aim != null:
+		var to := aim.global_position - global_position
 		to.y = 0.0
 		if to.length() > 0.05:
 			visual.rotation.y = atan2(-to.x, -to.z)
