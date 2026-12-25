@@ -5,10 +5,12 @@ class_name PlayerController
 ## 攻击：J（Hitbox 判定）；技能：K「净化脉冲」（AoE）；交互：E
 
 const GRAVITY := 24.0
-## 人物比例：按人类身高（1.75m）设定——地图模型是全岛统一缩放（0.09566）的真实岛屿，
-## 角色 / 敌人 / 道具都按 1:1 米制摆放（BODY_SCALE = 1.0，不再整体放大）。
+## 人物比例（2026-12-25 比例修正）：机甲「青鸾-07」按「比正常人类（1.75m）略高一点」设成
+## 1.9m 身高（BODY_SCALE = 1.0，1:1 米制）；全岛地形整体放大 3 倍（全岛统一缩放 0.28698），
+## 仓库大厅 ~6.3m、储能主厂房 ~8.9m，人与仓库的比例恢复正常（人约到仓库 1/3 高）。
 const BODY_SCALE := 1.0
-const CAM_OFFSET := Vector3(0.0, 5.6, 7.4)
+const PLAYER_HEIGHT := 1.9
+const CAM_OFFSET := Vector3(0.0, 6.4, 8.8)
 const DASH_TIME := 0.18
 const SKILL_RADIUS := 4.6
 
@@ -52,10 +54,10 @@ func _ready() -> void:
 
 	var col := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.45 * BODY_SCALE
-	capsule.height = 1.7 * BODY_SCALE
+	capsule.radius = 0.48 * BODY_SCALE
+	capsule.height = 1.85 * BODY_SCALE
 	col.shape = capsule
-	col.position = Vector3(0, 0.85 * BODY_SCALE, 0)
+	col.position = Vector3(0, 0.925 * BODY_SCALE, 0)
 	add_child(col)
 
 	_build_visual()
@@ -66,17 +68,17 @@ func _ready() -> void:
 	hitbox_shape.radius = 1.45
 	hb_shape.shape = hitbox_shape
 	hitbox.add_child(hb_shape)
-	hitbox.position = Vector3(0, 0.95, -1.0)
+	hitbox.position = Vector3(0, 1.0, -1.0)
 	visual.add_child(hitbox)
 
 	camera = Camera3D.new()
 	camera.fov = 55.0
-	camera.far = 120.0
+	camera.far = 360.0  # 场地放大到 ±72m（全岛 549×398m），远景不再被裁切
 	camera.current = true
 	add_child(camera)
 	camera.top_level = true
 	camera.global_position = global_position + CAM_OFFSET
-	camera.look_at(global_position + Vector3(0, 1.1 * BODY_SCALE, 0), Vector3.UP)
+	camera.look_at(global_position + Vector3(0, 1.2 * BODY_SCALE, 0), Vector3.UP)
 
 	GameState.hp_changed.connect(_on_hp_changed)
 	GameState.weapon_changed.connect(_on_weapon_changed)
@@ -108,10 +110,10 @@ func _mat(color: Color, emission: float = 0.0) -> StandardMaterial3D:
 	return m
 
 
-## 玩家模型（humanoid_mecha.glb，原始 2.5m 高）；缺失时退回灰盒几何体
+## 玩家模型（humanoid_mecha.glb，原始 2.5m 高）；缺失时退回灰盒几何体。
+## 世界身高 = PLAYER_HEIGHT（1.9m，略高于 1.75m 的正常人类）→ 局部缩放 1.9 / 2.5 = 0.76
 const PLAYER_MODEL_PATH := "res://assets/models/player/humanoid_mecha.glb"
 const PLAYER_MODEL_HEIGHT := 2.5
-const PLAYER_HEIGHT := 1.75
 
 
 func _build_visual() -> void:
@@ -133,8 +135,8 @@ func _build_visual() -> void:
 
 	# 右臂电能工具（挥击时转动；外观随当前武器切换，见 _update_weapon_visual）
 	weapon_pivot = Node3D.new()
-	# 武器挂点：真机模型右手位置（随 1.75m 身高换算：世界 ≈ 0.54, 0.84, -0.16）
-	weapon_pivot.position = Vector3(0.54, 0.84, -0.16)
+	# 武器挂点：真机模型右手位置（原 1.75m 换算 0.54, 0.84, -0.16；按 1.9m 身高等比略抬）
+	weapon_pivot.position = Vector3(0.59, 0.91, -0.17)
 	visual.add_child(weapon_pivot)
 
 	arm_node = MeshInstance3D.new()
@@ -214,12 +216,12 @@ func _apply_weapon(show_text: bool) -> void:
 	range_scale = float(params.get("range_scale", 1.0))
 	damage_multiplier = float(params.get("damage_multiplier", 1.0))
 	if hitbox_shape != null:
-		# 与 1.75m 人类尺度一致：基准判定半径 1.45m、前伸 1.0m（随武器 range_scale 缩放）
+		# 与 1.9m 机甲（略高于人类 1.75m）尺度一致：基准判定半径 1.45m、前伸 1.0m（随武器 range_scale 缩放）
 		hitbox_shape.radius = 1.45 * range_scale
 		hitbox.position = Vector3(0, 0.95, -1.0 * range_scale)
 	_update_weapon_visual()
 	if show_text and get_parent() != null:
-		FloatingText.spawn(get_parent(), global_position + Vector3(0, 2.5, 0), GameState.active_weapon_name(), Color(0.55, 0.92, 1.0), 36)
+		FloatingText.spawn(get_parent(), global_position + Vector3(0, 2.7, 0), GameState.active_weapon_name(), Color(0.55, 0.92, 1.0), 36)
 
 
 func _update_weapon_visual() -> void:
@@ -355,7 +357,7 @@ func _update_camera(delta: float) -> void:
 	var target := global_position + CAM_OFFSET
 	var k: float = 1.0 - exp(-7.0 * delta)
 	camera.global_position = camera.global_position.lerp(target, k)
-	camera.look_at(global_position + Vector3(0, 1.1 * BODY_SCALE, 0), Vector3.UP)
+	camera.look_at(global_position + Vector3(0, 1.2 * BODY_SCALE, 0), Vector3.UP)
 
 
 # =====================================================================

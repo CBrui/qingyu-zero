@@ -17,8 +17,12 @@
     pos.z = (island_z - center_z) * SCALE
     island_x = pos.x / SCALE + center_x
 
-其中 SCALE = 0.09566（全岛统一缩放），center_x / center_z 来自 regions_meta.json 的
-该区陆地包围盒中心。因此任务点可以画在同一张整岛图上（--map），也可以逐区校核（--check）。
+其中 SCALE = 0.28698（全岛统一缩放 = 0.09566 × 3.0，2026-12-25 比例修正），center_x /
+center_z 来自 regions_meta.json 的该区陆地包围盒中心。因此任务点可以画在同一张整岛图上
+（--map），也可以逐区校核（--check）。
+
+LAYOUT 里的坐标沿用「基准比例」（WORLD_K = 1 时代，场地 ±24m）的手工点位，脚本统一乘以
+WORLD_SCALE = 3.0 换算到当前世界尺寸（场地 ±72m）；island_pos 仍是整岛模型坐标，不随缩放变化。
 
 用法
 ----
@@ -40,10 +44,11 @@ COLLIDERS_PATH = os.path.join(REG_DIR, "colliders.json")
 LAND_GRID_PATH = os.path.join(REG_DIR, "land_grid.json")
 MISSIONS_PATH = os.path.join(ROOT, "data", "missions.json")
 
-SCALE = 0.09566
+WORLD_SCALE = 3.0          # 2026-12-25 比例修正：全岛与场地整体放大 3 倍（人类 / 机甲保持 1:1 米制）
+SCALE = 0.09566 * WORLD_SCALE
 REGIONS = ["dock", "solar_array", "wind_slope", "storage_core", "nest"]
-ARENA_HALF = 23.3          # 点位 / 门必须在此范围内（场地边界墙内侧 23.5）
-PLAYER_RADIUS = 0.45       # 玩家胶囊半径（人类尺度）
+ARENA_HALF = 23.3 * WORLD_SCALE   # 点位 / 门必须在此范围内（场地边界墙内侧 71.5）
+PLAYER_RADIUS = 0.48       # 玩家胶囊半径（1.9m 身高机甲，人类尺度略高）
 SUBCELL = 0.5              # BFS 网格（米）
 
 # ---------------------------------------------------------------------------
@@ -59,9 +64,9 @@ LAYOUT = {
         "brief": "在码头调度塔接下任务简报，重启码头配电节点，打开通往光伏阵列的闸门。",
         "geom": "岛屿南端码头地块（陆地 48×22m）：东侧调度大厅、西侧集装箱与信标、北缘闸门",
         "spawn": [2, 4],
-        "beacon": [-15, 1],
-        "checkpoint": [-15, 1],
-        "gate": [0, -11],
+        "beacon": [-15, 1.5],
+        "checkpoint": [-15, 1.5],
+        "gate": [0, -10.5],
         "gate_target": "solar_array",
         "power_node": [4, -2],
         "enemies": [],
@@ -109,7 +114,7 @@ LAYOUT = {
         "enemies": [["wisp", -10, 0], ["wisp", 8, -6], ["wisp", -20, -2]],
         "pickups": [["purify_hammer", -21, -1, "purification_deck"]],
         "sites": [
-            {"id": "wt_north", "name": "北坡风机基座", "pos": [-12, -5], "kind": "survey",
+            {"id": "wt_north", "name": "北坡风机基座", "pos": [-12, -4], "kind": "survey",
              "detail": "读取偏航角与振动谱，解除超速保护锁定"},
             {"id": "wt_east", "name": "东端风机基座", "pos": [16, 2], "kind": "survey",
              "detail": "校准变桨距，恢复低风速启动"},
@@ -124,7 +129,7 @@ LAYOUT = {
         "spawn": [8, 9],
         "beacon": [8, 9],
         "checkpoint": [8, 9],
-        "gate": [-2, -22],
+        "gate": [-2, -21.5],
         "gate_target": "nest",
         "power_node": [6, 2],
         "enemies": [["capacitor_beast", -10, -2], ["capacitor_beast", 10, -7]],
@@ -158,6 +163,34 @@ LAYOUT = {
         "story": ["ending_zero"],
     },
 }
+
+
+def _scale_layout(k: float) -> None:
+    """把 LAYOUT 里按基准比例（场地 ±24m）手写的点位 / 尺寸统一乘 k，换算到当前世界尺寸。"""
+    def s2(p):
+        p[0] = round(p[0] * k, 2)
+        p[1] = round(p[1] * k, 2)
+    for L in LAYOUT.values():
+        for key in ("spawn", "beacon", "checkpoint", "gate", "power_node"):
+            if L.get(key):
+                s2(L[key])
+        for e in L.get("enemies", []):
+            e[1] = round(e[1] * k, 2)
+            e[2] = round(e[2] * k, 2)
+        for p in L.get("pickups", []):
+            p[1] = round(p[1] * k, 2)
+            p[2] = round(p[2] * k, 2)
+        for s in L.get("sites", []):
+            s2(s["pos"])
+
+
+_scale_layout(WORLD_SCALE)
+# 地貌说明里的米数同步换算（原文按基准比例写）
+_GEOM_M = {"48×22m": "144×66m", "63×30m": "189×90m", "72×29m": "216×87m",
+           "69×65m": "207×195m", "48×48m": "144×144m"}
+for _L in LAYOUT.values():
+    for _a, _b in _GEOM_M.items():
+        _L["geom"] = _L["geom"].replace(_a, _b)
 
 # 每个区的任务链（顺序执行；type 决定完成条件）
 #   survey / story —— 到地标按 E 交互（MissionSite）
@@ -353,9 +386,9 @@ def make_missions():
             "status": "v0.2-map-based",
             "source": "整岛模型 qingyu_island_full.glb（经 tools/slice_island.py 切区）+ regions_meta.json + colliders.json",
             "note": "全部任务点按整张岛屿地图的真实陆地/建筑分布重新分配；island_pos 是整岛模型坐标（同一张图），pos 是关卡局部坐标（米）。任务链 chain 顺序执行，全部完成才净化区域并开门。",
-            "coord_note": "pos.x = (island_x - center_x) * scale；pos.z = (island_z - center_z) * scale；scale=0.09566，center 见 regions_meta.json。由 tools/mission_map.py --generate 生成。",
+            "coord_note": "pos.x = (island_x - center_x) * scale；pos.z = (island_z - center_z) * scale；scale=%.5f（全岛统一缩放，整体放大 3 倍后的世界比例），center 见 regions_meta.json。由 tools/mission_map.py --generate 生成。" % SCALE,
             "type_note": "survey/story = 到地标按 E 交互；restart = 重启能源节点；clear = 击败本区所有怪物；recover = 拾取本区所有装备；boss = 击败 Boss",
-            "validation": "tools/mission_map.py --check：全部点位不在障碍/岸线盒内、在 ±23.3 内、0.5m 网格 BFS 从出生点可达；全岛↔局部坐标换算一致",
+            "validation": "tools/mission_map.py --check：全部点位不在障碍/岸线盒内、在 ±%.1f 内、0.5m 网格 BFS 从出生点可达；全岛↔局部坐标换算一致" % ARENA_HALF,
         },
         "island": {
             "source": "assets/models/island/qingyu_island_full.glb（用户提供，881MB；仓库内为切分后的 5 个 region GLB）",
@@ -448,9 +481,10 @@ def print_grid(rid, grid, rects, reach):
             return "~"
         return "#"
     print("\n=== %s (%s) ===" % (rid, L["geom"]))
-    print("    " + "".join(str(int(abs(i) // 10 % 10)) if i % 10 == 0 else " " for i in range(-24, 25)))
-    for j in range(-24, 25):
-        print("%3d " % j + "".join(cell(i, j) for i in range(-24, 25)))
+    half = int(ARENA_HALF)
+    print("    " + "".join(str(int(abs(i) // 10 % 10)) if i % 10 == 0 else " " for i in range(-half, half + 1)))
+    for j in range(-half, half + 1):
+        print("%3d " % j + "".join(cell(i, j) for i in range(-half, half + 1)))
     print("    站点: " + "  ".join("%s=%s" % (chr(ord("A") + k), s["id"]) for k, s in enumerate(L["sites"])))
     print("图例: S 出生 G 门 N 能源节点 p 拾取 1-9 怪物 A-Z 任务站点 # 可走陆地 X 障碍/岸线 ~ 不可达陆地 . 海")
 

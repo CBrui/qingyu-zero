@@ -322,7 +322,7 @@ def build_report_from_git(meta, base="HEAD"):
                 "与创意设计文档「二、故事背景」「4.2 场景美术」的零碳示范岛设定冲突。"
                 "报告以 git HEAD 的原始 region GLB 为基准生成（tools/island_cleanup.py --report-from-git 可重建），"
                 "LevelBase._build_replacement_props() 会在这些坐标补上能源检修平台。",
-        "scale": 0.09566, "regions": {},
+        "scale": meta[REGIONS[0]]["scale"], "regions": {},
     }
     total = 0
     for rid in REGIONS:

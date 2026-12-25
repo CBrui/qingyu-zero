@@ -18,7 +18,7 @@ func _ready() -> void:
 	await _shot("02_dock")
 	# 能源节点 + 区域目标面板：重启前 / 重启后
 	var p0: Node3D = _main.current_level.player
-	p0.global_position = Vector3(4, 0.05, 1.4)
+	p0.global_position = Vector3(12, 0.05, 4.2)
 	await _wait(28)
 	await _shot("06_objective_before")
 	# 任务链：先完成码头调度塔简报，再重启配电节点，才能看到净化后的目标面板
@@ -34,7 +34,7 @@ func _ready() -> void:
 	GameState.select_weapon_slot(2)
 	# 走到信标旁触发交互提示，并弹一条 Toast，检查左侧提示区排版
 	var p: Node3D = _main.current_level.player
-	p.global_position = Vector3(-13.8, 0.05, 0.2)
+	p.global_position = Vector3(-41.4, 0.05, 0.6)
 	GameState.toast("提示：按 1–4 切换武器 · Q 快速切换")
 	await _wait(24)
 	await _shot("05_weapons")

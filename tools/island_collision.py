@@ -27,8 +27,8 @@ META_PATH = os.path.join(ROOT, "assets", "models", "island", "regions", "regions
 OUT_PATH = os.path.join(ROOT, "assets", "models", "island", "regions", "colliders.json")
 REGIONS = ["dock", "solar_array", "wind_slope", "storage_core", "nest"]
 
-# 与 tools/island_meta.py 保持一致：全岛统一缩放 + 陆地判定
-SCALE = 0.09566
+# 与 tools/island_meta.py 保持一致：全岛统一缩放（0.09566 × 3.0）+ 陆地判定
+SCALE = 0.28698
 LAND_MIN_Y = 9.5
 FLAT_WATER_MAX_THICKNESS = 2.0
 
@@ -37,7 +37,7 @@ OBSTACLE_HEIGHT = 0.7       # 高出地面超过此值视为障碍（角色 2.7m
 LAND_SURFACE_MIN = -0.25    # 陆地表面低于此值的格子算海（岸坡不算陆地）
 SHORE_THICKNESS = 0.8       # 岸线围墙厚度（米，中心压在陆地边缘上）
 SHORE_HEIGHT = 3.0          # 岸线围墙高度（米）
-ARENA_HALF = 24.0           # 场地半宽：超出部分玩家到不了，岸线墙不再生成
+ARENA_HALF = 72.0           # 场地半宽（= LevelBase.ARENA）：超出部分玩家到不了，岸线墙不再生成
 
 CT = {5120: ("i1", 1), 5121: ("u1", 1), 5122: ("i2", 2), 5123: ("u2", 2), 5125: ("u4", 4), 5126: ("f4", 4)}
 NC = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
@@ -242,7 +242,9 @@ def build_region(rid, meta):
     surf = rasterize(land_tris, CELL, "max")
     land = {k: v for k, v in surf.items() if v >= LAND_SURFACE_MIN}
     hi_mask = (tris[:, :, 1].max(axis=1) > OBSTACLE_HEIGHT) & (~is_water)
-    occ = rasterize(tris[hi_mask], CELL, "max")
+    # 只保留格心高度真的高出地面一个台阶的格子（贴地的坡脚 / 边角插值 < 0.7m 的不算障碍，
+    # 也避免出现高度 ≤0 的无效碰撞盒）
+    occ = {k: v for k, v in rasterize(tris[hi_mask], CELL, "max").items() if v > OBSTACLE_HEIGHT}
     # 障碍矩形：高度取矩形内最高格
     obstacles = []
     for (i, j, w, d) in rect_decompose(occ.keys()):
