@@ -25,6 +25,8 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 META_PATH = os.path.join(ROOT, "assets", "models", "island", "regions", "regions_meta.json")
 OUT_PATH = os.path.join(ROOT, "assets", "models", "island", "regions", "colliders.json")
+CLEANUP_PATH = os.path.join(ROOT, "assets", "models", "island", "regions", "cleanup_report.json")
+WORLD_K = 3.0               # 与 LevelBase.WORLD_K 一致：人工补建的检修设施 / 风机剪影按此放大
 REGIONS = ["dock", "solar_array", "wind_slope", "storage_core", "nest"]
 
 # 与 tools/island_meta.py 保持一致：全岛统一缩放（0.09566 × 3.0）+ 陆地判定
@@ -36,7 +38,7 @@ CELL = 0.5                  # 栅格边长（米）：2026-12-25 从 1m 加密�
 OBSTACLE_MARGIN = 0.25      # 障碍盒四周外扩（米）：= CELL/2，保证碰撞盒边界永远不缩进建筑内部（不穿模）
 OBSTACLE_HEIGHT = 0.7       # 高出地面超过此值视为障碍（角色 2.7m，抬腿过不去）
 LAND_SURFACE_MIN = -0.25    # 陆地表面低于此值的格子算海（岸坡不算陆地）
-SHORE_THICKNESS = 0.8       # 岸线围墙厚度（米，中心压在陆地边缘上）
+SHORE_THICKNESS = 1.0       # 岸线围墙厚度（米，中心压在陆地边缘上；1.0m 防止冲刺时从转角缝隙挤出去）
 SHORE_HEIGHT = 3.0          # 岸线围墙高度（米）
 ARENA_HALF = 72.0           # 场地半宽（= LevelBase.ARENA）：超出部分玩家到不了，岸线墙不再生成
 
@@ -191,8 +193,11 @@ def shore_boxes(land, cell=CELL):
             prev = None
             for i in sorted(cols):
                 if (i, j + dz) in land:
-                    start = None
-                    prev = None
+                    # 遇到内侧格：先把已经连续的一段边界收尾（此前直接置空会丢掉整段围墙）
+                    if start is not None:
+                        runs.append((start, prev))
+                        start = None
+                        prev = None
                     continue
                 if start is None:
                     start = i
@@ -218,8 +223,10 @@ def shore_boxes(land, cell=CELL):
             prev = None
             for j in sorted(rows_):
                 if (i + dx, j) in land:
-                    start = None
-                    prev = None
+                    if start is not None:
+                        runs.append((start, prev))
+                        start = None
+                        prev = None
                     continue
                 if start is None:
                     start = j
@@ -257,14 +264,48 @@ def build_region(rid, meta):
         obstacles.append([round(cx, 2), round(cz, 2), round(w * CELL + OBSTACLE_MARGIN * 2, 2),
                           round(d * CELL + OBSTACLE_MARGIN * 2, 2), round(h, 2)])
     obstacles.sort(key=lambda r: (-r[2] * r[3], r[1], r[0]))
+    # 人工补建的实体设施（检修平台上的检修柜、风电远景风机的塔筒）也是硬碰撞，
+    # 否则机体会直接穿过它们（穿模）；尺寸与 LevelBase._build_replacement_props / _build_region_flavor 一致
+    prop_obs = prop_obstacles(rid)
+    obstacles.extend(prop_obs)
+    obstacles.sort(key=lambda r: (-r[2] * r[3], r[1], r[0]))
     shore = shore_boxes(land, CELL)
+    # 1m 可行走格（格心落在 0.5m 陆地格上）：关卡运行时判断「机甲是否在水上」的兜底依据
+    walk = sorted({(int(np.floor((i * CELL) / 1.0)), int(np.floor((j * CELL) / 1.0)))
+                   for (i, j) in land if (2 * int(np.floor((i * CELL) / 1.0)) + 1,
+                                          2 * int(np.floor((j * CELL) / 1.0)) + 1) in land})
     return {
         "land_cells": len(land),
         "obstacle_cells": len(occ),
         "obstacles": obstacles,
         "shore": [list(b) for b in shore],
+        "walk": [[int(i), int(j)] for (i, j) in walk],
+        "prop_obstacles": len(prop_obs),
         "water_materials": water_mats,
     }
+
+
+def prop_obstacles(rid):
+    """检修平台上的检修柜 + 风电坡地的远景风机塔筒 → 轴对齐障碍盒 [cx, cz, w, d, h]。"""
+    out = []
+    try:
+        rep = json.load(open(CLEANUP_PATH, encoding="utf-8"))
+    except Exception:
+        rep = {}
+    k = WORLD_K
+    for c in rep.get("regions", {}).get(rid, {}).get("clusters", []):
+        center = c.get("center", [])
+        if len(center) < 2:
+            continue
+        sz = c.get("size_m", [2.0 * k, 2.0 * k])
+        w = min(max(float(sz[0]), 1.4 * k), 4.2 * k)
+        bw = min(w * 0.52, 1.15 * k)
+        out.append([round(float(center[0]), 2), round(float(center[1]), 2),
+                    round(bw, 2), round(0.58 * k, 2), round(1.06 * k, 2)])
+    if rid == "wind_slope":
+        for sx in (-18.0 * k, 17.0 * k):
+            out.append([round(sx, 2), round(-14.0 * k, 2), 1.4, 1.4, round(6.4 * k, 2)])
+    return out
 
 
 def main():
@@ -278,8 +319,11 @@ def main():
             "shore_thickness": SHORE_THICKNESS,
             "shore_height": SHORE_HEIGHT,
             "land_surface_min": LAND_SURFACE_MIN,
+            "walk_cell": 1.0,
             "note": "世界坐标（场地中心为原点、地面 y=0，与 LevelBase._build_island_terrain 放置一致）。"
-                    "obstacles: [cx, cz, w(x), d(z), h]；shore: [cx, cz, w, d]（高 shore_height）。"
+                    "obstacles: [cx, cz, w(x), d(z), h]（地形建筑 + 检修柜 / 风机塔筒等实体设施）；"
+                    "shore: [cx, cz, w, d]（高 shore_height）；"
+                    "walk: 1m 可行走格 [i,j]（x∈[i,i+1)、z∈[j,j+1)），关卡用来防止机甲走进海里；"
                     "water_materials: 模型里平铺水面的材质名（关卡用动态海水着色器替换）。"
                     "由 tools/island_collision.py 从区域 GLB 栅格化生成，切区后重跑。",
         },
@@ -288,9 +332,9 @@ def main():
     for rid in REGIONS:
         r = build_region(rid, meta)
         out["regions"][rid] = r
-        print("%-12s 陆地 %4d 格  障碍 %3d 格 → %2d 个矩形  岸线 %3d 段  最高 %.1fm" % (
-            rid, r["land_cells"], r["obstacle_cells"], len(r["obstacles"]), len(r["shore"]),
-            max([o[4] for o in r["obstacles"]] or [0.0])))
+        print("%-12s 陆地 %4d 格  障碍 %3d 格 → %2d 个矩形（含设施 %d）  岸线 %3d 段  可行走 %4d 格  最高 %.1fm" % (
+            rid, r["land_cells"], r["obstacle_cells"], len(r["obstacles"]), r["prop_obstacles"],
+            len(r["shore"]), len(r["walk"]), max([o[4] for o in r["obstacles"]] or [0.0])))
     if not check_only:
         with open(OUT_PATH, "w", encoding="utf-8", newline="\n") as f:
             json.dump(out, f, ensure_ascii=False, indent=1)

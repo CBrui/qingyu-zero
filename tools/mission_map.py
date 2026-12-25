@@ -114,7 +114,7 @@ LAYOUT = {
         "enemies": [["wisp", -10, 0], ["wisp", 8, -6], ["wisp", -20, -2]],
         "pickups": [["purify_hammer", -21, -1, "purification_deck"]],
         "sites": [
-            {"id": "wt_north", "name": "北坡风机基座", "pos": [-12, -4], "kind": "survey",
+            {"id": "wt_north", "name": "北坡风机基座", "pos": [-12, -3], "kind": "survey",
              "detail": "读取偏航角与振动谱，解除超速保护锁定"},
             {"id": "wt_east", "name": "东端风机基座", "pos": [16, 2], "kind": "survey",
              "detail": "校准变桨距，恢复低风速启动"},

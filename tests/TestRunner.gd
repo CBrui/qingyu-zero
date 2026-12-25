@@ -200,10 +200,23 @@ func _tap_key(code: int) -> void:
 func _test_animator() -> void:
 	print("\n== 玩家程序化动作（idle / run / dash / attack / hit / death） ==")
 	GameState.reset_new_game()
+	# 独立测试场地：远离主关卡（避免岛心 Boss / 泄能节点 / 检修平台等实体碰撞体干扰），
+	# 自带一块 40×40m 碰撞地板；动作测试按物理帧推进（60Hz 固定步长），不受无头模式帧率波动影响
+	var stage := StaticBody3D.new()
+	stage.collision_layer = 1
+	stage.collision_mask = 0
+	var floor_cs := CollisionShape3D.new()
+	var floor_box := BoxShape3D.new()
+	floor_box.size = Vector3(40.0, 1.0, 40.0)
+	floor_cs.shape = floor_box
+	floor_cs.position = Vector3(400.0, -0.5, 400.0)
+	stage.add_child(floor_cs)
+	get_tree().root.add_child(stage)
 	var packed: PackedScene = load("res://scenes/player/Player.tscn")
 	var p: Node = packed.instantiate()
 	get_tree().root.add_child(p)
-	await _frames(6)
+	p.global_position = Vector3(400.0, 0.05, 400.0)
+	await _physics_frames(6)
 	var anim: Node = p.animator
 	_check(anim != null and anim.has_method("current_state"), "玩家挂载 MechaAnimator 动作组件")
 	_check(p.visual.get_node_or_null("DashFlame") != null and p.visual.get_node_or_null("DashFlame2") != null, "双推进器尾焰 DashFlame / DashFlame2 已生成")
@@ -217,7 +230,7 @@ func _test_animator() -> void:
 	var ua_r: int = sk.find_bone("upper_arm.R") if sk != null else -1
 
 	# idle：呼吸起伏
-	await _frames(20)
+	await _physics_frames(20)
 	_check(anim.current_state() == "idle", "静止时进入 idle 待机动作", anim.current_state())
 	_check(absf(p.visual.position.y) > 0.001, "idle 有呼吸起伏（visual.position.y）", str(p.visual.position.y))
 	if sk != null:
@@ -240,7 +253,7 @@ func _test_animator() -> void:
 
 	# run：步频起伏 + 侧摆 + 前倾
 	Input.action_press("move_forward")
-	await _frames(24)
+	await _physics_frames(24)
 	_check(anim.current_state() == "run", "移动时进入 run 动作", anim.current_state())
 	_check(absf(p.visual.rotation.z) > 0.005, "run 有左右侧摆（rotation.z）", str(p.visual.rotation.z))
 	_check(p.visual.rotation.x < -0.02, "run 有前倾（rotation.x）", str(p.visual.rotation.x))
@@ -257,17 +270,17 @@ func _test_animator() -> void:
 			dust_visible += 1
 	_check(dust_visible >= 1, "run 脚步落地生成尘土（DustPuff 可见）", str(dust_visible))
 	Input.action_release("move_forward")
-	await _frames(10)
+	await _physics_frames(10)
 
 	# dash：前倾 + 尾焰
 	p.dash_timer = 0.18
-	await _frames(6)
+	await _physics_frames(6)
 	_check(anim.current_state() == "dash", "冲刺时进入 dash 动作", anim.current_state())
 	_check(p.visual.rotation.x < -0.12, "dash 明显前倾", str(p.visual.rotation.x))
 	_check(p.visual.get_node("DashFlame").visible and p.visual.get_node("DashFlame2").visible, "dash 双尾焰可见")
 	_check(p.visual.get_node("DashLine1").visible and p.animator._dash_line_mats[0].albedo_color.a > 0.05, "dash 速度线可见（DashLine1）", str(p.animator._dash_line_mats[0].albedo_color.a))
 	p.dash_timer = 0.0
-	await _frames(10)
+	await _physics_frames(10)
 	_check(not p.visual.get_node("DashFlame").visible, "冲刺结束尾焰收起")
 
 	# attack：武器前刺 + 刀光
@@ -277,7 +290,7 @@ func _test_animator() -> void:
 	var max_twist := 0.0
 	var max_ua := 0.0
 	for i in 6:
-		await _frames(1)
+		await _physics_frames(1)
 		max_twist = maxf(max_twist, absf(p.visual.get_node("MechaModel").rotation.y - PI))
 		if sk != null:
 			var rest_ua: Quaternion = sk.get_bone_rest(ua_r).basis.get_rotation_quaternion()
@@ -295,16 +308,16 @@ func _test_animator() -> void:
 	# hit：后仰
 	p.invincible_timer = 0.4
 	p._flash_timer = 0.12
-	await _frames(4)
+	await _physics_frames(4)
 	_check(anim.current_state() == "hit", "受击时进入 hit 动作", anim.current_state())
 	_check(p.visual.rotation.x > 0.02, "hit 后仰（rotation.x）", str(p.visual.rotation.x))
 	p.invincible_timer = 0.0
 	p._flash_timer = 0.0
-	await _frames(10)
+	await _physics_frames(10)
 
 	# death：前倒
 	p._dead = true
-	await _frames(40)
+	await _physics_frames(40)
 	_check(anim.current_state() == "death", "死亡时进入 death 动作", anim.current_state())
 	_check(p.visual.rotation.z < -0.8, "death 侧倒（rotation.z，俯视可辨识）", str(p.visual.rotation.z))
 	_check(p.visual.rotation.x < -0.3, "death 前俯（rotation.x）", str(p.visual.rotation.x))
@@ -314,7 +327,8 @@ func _test_animator() -> void:
 	_check(_approx(p.visual.scale.x, 1.0), "动作组件不改 visual.scale（闪白由 PlayerController 管）")
 	AudioManager.stop_footstep_loop()
 	p.queue_free()
-	await _frames(3)
+	stage.queue_free()
+	await _physics_frames(3)
 
 
 # =====================================================================
@@ -1092,13 +1106,14 @@ func _test_integration() -> void:
 	d2.setup("drone", "dock")
 	d2.position = Vector3(0, 0, 1.4)
 	_main.current_level.add_child(d2)
-	player.global_position = Vector3(0, 0.05, 6.5)
+	# 起点选在码头原点西侧无障碍走廊（z=5.0，避开码头检修平台柜体障碍 [0.86,6.67]+[ -0.75,6.75]）
+	player.global_position = Vector3(0, 0.05, 5.0)
 	player.visual.rotation.y = 0.0
-	await _frames(4)
+	await _physics_frames(4)
 	Input.action_press("move_forward")
-	await _frames(70)
+	await _physics_frames(60)
 	Input.action_release("move_forward")
-	await _frames(4)
+	await _physics_frames(4)
 	var sep_p1: float = Vector2(player.global_position.x - d1.global_position.x, player.global_position.z - d1.global_position.z).length()
 	# 机甲尺度：玩家胶囊半径 0.60 + 无人机 0.4 = 1.0m，按这个量级取阈值
 	_check(sep_p1 >= 0.95 and player.global_position.z > d1.global_position.z + 0.45, "玩家被敌人身体挡住，不能穿模",
@@ -1148,7 +1163,7 @@ func _test_integration() -> void:
 	_check(dock_lvl.island_collision != null and dock_lvl.island_collision.name == "IslandCollision", "码头生成地形碰撞体 IslandCollision")
 	var obs_n: int = int(dock_lvl.collider_stats.get("obstacles", 0))
 	var shore_n: int = int(dock_lvl.collider_stats.get("shore", 0))
-	_check(obs_n == 234 and shore_n == 263, "码头障碍 234 个 / 岸线 263 段（0.5m 栅格 + 外扩 0.25m 生成）", "%d / %d" % [obs_n, shore_n])
+	_check(obs_n == 235 and shore_n == 612, "码头障碍 235 个 / 岸线 612 段（0.5m 栅格 + 外扩 0.25m + 1.0m 岸线墙 + 道具碰撞）", "%d / %d" % [obs_n, shore_n])
 	_check(dock_lvl.island_collision != null and dock_lvl.island_collision.get_child_count() == obs_n + shore_n, "碰撞体数量与数据一致", str(dock_lvl.island_collision.get_child_count()) if dock_lvl.island_collision != null else "none")
 	_check(dock_lvl.island_terrain != null, "码头加载了岛屿地形模型")
 	_check(dock_lvl.sea != null and dock_lvl.sea.material_override is ShaderMaterial, "海面使用动态海水着色器（water.gdshader）")
@@ -1217,6 +1232,18 @@ func _test_integration() -> void:
 	Input.action_release("move_right")
 	await _physics_frames(3)
 	_check(player.global_position.x - ox > 2.0, "开阔地行走不受阻挡", "dx=%.2f" % (player.global_position.x - ox))
+	# 水域兜底：即使被瞬移到海面上（比如高速冲刺 / 缝隙挤出），下一物理帧也会被拉回最后一次安全落点，
+	# 并弹出「不能涉水」提示 + 水面涟漪，绝不出现机甲在海面上行走
+	_check(not dock_lvl.is_walkable(0.0, 45.0) and not dock_lvl.is_walkable(0.0, 26.0) and dock_lvl.is_walkable(0.0, 0.0) and dock_lvl.is_walkable(0.0, 25.0),
+		"码头 walk 可行走格：陆地 (0,0)/(0,25) 可走 / 海面 (0,26)/(0,45) 不可走")
+	var toasts_before: int = _toasts.size()
+	player.global_position = Vector3(0, 0.05, 45.0)
+	player.velocity = Vector3.ZERO
+	await _physics_frames(3)
+	_check(dock_lvl.is_walkable(player.global_position.x, player.global_position.z) and player.global_position.z < 27.5,
+		"瞬移到海面会被拉回陆地（is_walkable 兜底），不会在水上行走", "pos=(%.2f, %.2f)" % [player.global_position.x, player.global_position.z])
+	_check(_toasts.size() > toasts_before and _toasts[_toasts.size() - 1].contains("不能涉水"),
+		"涉水时提示「机甲不能涉水通行」", str(_toasts[_toasts.size() - 1]) if not _toasts.is_empty() else "none")
 
 	print("\n== 集成：区域全局地图（M / Tab 开关） ==")
 	var hud_m: Node = _main.hud
@@ -1436,7 +1463,7 @@ func _test_integration() -> void:
 	_check(GameState.equipped.has("insulated_armor"), "拾取可选装备并装备绝缘护甲")
 	_check(_main.hud.obj_equip.text.contains("1/1"), "装备回收进度实时更新", _main.hud.obj_equip.text)
 	_check(_points_clear(level).is_empty(), "光伏阵列玩法点位均不在障碍盒内", str(_points_clear(level)))
-	_check(int(level.collider_stats.get("obstacles", 0)) == 119 and int(level.collider_stats.get("shore", 0)) == 215, "光伏阵列障碍 119 / 岸线 215", str(level.collider_stats))
+	_check(int(level.collider_stats.get("obstacles", 0)) == 119 and int(level.collider_stats.get("shore", 0)) == 597, "光伏阵列障碍 119 / 岸线 597", str(level.collider_stats))
 
 	# 能量芯片 → 恢复能量（无等级 / 经验系统）
 	GameState.energy = 10.0
@@ -1463,7 +1490,7 @@ func _test_integration() -> void:
 	await _frames(6)
 	_check(get_tree().get_nodes_in_group("enemies").size() == 3, "风电坡地生成 3 只污染浮游体", str(get_tree().get_nodes_in_group("enemies").size()))
 	_check(_points_clear(_main.current_level).is_empty(), "风电坡地玩法点位均不在障碍盒内", str(_points_clear(_main.current_level)))
-	_check(int(_main.current_level.collider_stats.get("obstacles", 0)) == 83 and int(_main.current_level.collider_stats.get("shore", 0)) == 200, "风电坡地障碍 83 / 岸线 200", str(_main.current_level.collider_stats))
+	_check(int(_main.current_level.collider_stats.get("obstacles", 0)) == 85 and int(_main.current_level.collider_stats.get("shore", 0)) == 436, "风电坡地障碍 85 / 岸线 436（含 2 处道具/塔筒碰撞）", str(_main.current_level.collider_stats))
 	GameState.save_checkpoint("wind_slope")
 	player = _main.current_level.player
 	GameState.hp = 1.0
@@ -1511,8 +1538,8 @@ func _test_integration() -> void:
 	await _main.go_to_region("storage_core", "start")
 	await _frames(6)
 	var sc: Node = _main.current_level
-	_check(int(sc.collider_stats.get("obstacles", 0)) == 395 and int(sc.collider_stats.get("shore", 0)) == 248, "储能站核心障碍 395 / 岸线 248（剔除军机后重算）", str(sc.collider_stats))
-	_check(sc.island_collision != null and sc.island_collision.get_child_count() == 643, "储能站核心碰撞体 643 个", str(sc.island_collision.get_child_count()) if sc.island_collision != null else "none")
+	_check(int(sc.collider_stats.get("obstacles", 0)) == 398 and int(sc.collider_stats.get("shore", 0)) == 528, "储能站核心障碍 398 / 岸线 528（剔除军机后重算 + 道具碰撞）", str(sc.collider_stats))
+	_check(sc.island_collision != null and sc.island_collision.get_child_count() == 926, "储能站核心碰撞体 926 个", str(sc.island_collision.get_child_count()) if sc.island_collision != null else "none")
 	_check(_points_clear(sc).is_empty(), "储能站核心玩法点位均不在障碍盒内", str(_points_clear(sc)))
 	var sc_sea_mat: Material = sc.sea.material_override
 	var overridden: int = 0
@@ -1538,7 +1565,7 @@ func _test_integration() -> void:
 			boss = e
 	_check(boss != null, "岛心生成 Boss 污染母巢")
 	_check(_points_clear(_main.current_level).is_empty(), "岛心玩法点位均不在障碍盒内", str(_points_clear(_main.current_level)))
-	_check(int(_main.current_level.collider_stats.get("obstacles", 0)) == 244 and int(_main.current_level.collider_stats.get("shore", 0)) == 410, "岛心障碍 244 / 岸线 410（剔除运输机后重算）", str(_main.current_level.collider_stats))
+	_check(int(_main.current_level.collider_stats.get("obstacles", 0)) == 246 and int(_main.current_level.collider_stats.get("shore", 0)) == 828, "岛心障碍 246 / 岸线 828（剔除运输机后重算 + 道具碰撞）", str(_main.current_level.collider_stats))
 	var nest_st: Dictionary = _main.current_level.get("map_detail_stats")
 	_check(int(nest_st.get("pads", 0)) == 2, "岛心 2 处军机原位补上能源检修平台", str(nest_st))
 	_check(boss != null and String(boss.state) == "SHIELDED" and boss.nodes.size() == 3, "Boss 初始为过载护盾 + 3 个泄能节点")

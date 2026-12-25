@@ -314,6 +314,7 @@ const ISLAND_COLLISION_FILE := "res://assets/models/island/regions/colliders.jso
 
 static var _collision_data_cache: Dictionary = {}
 static var _collision_meta_cache: Dictionary = {}
+static var _walk_cache: Dictionary = {}
 
 
 func _load_collision_file() -> void:
@@ -372,6 +373,26 @@ func _build_island_collision() -> void:
 func _collision_meta() -> Dictionary:
 	_load_collision_file()
 	return _collision_meta_cache
+
+
+func _walk_set(rid: String) -> Dictionary:
+	## 1m 可行走格集合（来自 colliders.json 的 walk，由 0.5m 陆地栅格汇总）。
+	if _walk_cache.has(rid):
+		return _walk_cache[rid]
+	var cells := {}
+	for c in _collision_data(rid).get("walk", []):
+		cells[Vector2i(int(c[0]), int(c[1]))] = true
+	_walk_cache[rid] = cells
+	return cells
+
+
+func is_walkable(x: float, z: float) -> bool:
+	## 该点是否在陆地上（不在海里）。玩家 / 怪物的移动用它做兜底：岸线围墙是物理阻挡，
+	## 这里保证即使高速冲刺或缝隙穿过去，也不会出现「机甲在海面上行走」。
+	var ws := _walk_set(region_id)
+	if ws.is_empty():
+		return true
+	return ws.has(Vector2i(int(floor(x)), int(floor(z))))
 
 
 func _add_wall(size: Vector3, pos: Vector3) -> StaticBody3D:
