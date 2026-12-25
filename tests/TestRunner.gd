@@ -193,11 +193,21 @@ func _test_animator() -> void:
 	var anim: Node = p.animator
 	_check(anim != null and anim.has_method("current_state"), "玩家挂载 MechaAnimator 动作组件")
 	_check(p.visual.get_node_or_null("DashFlame") != null and p.visual.get_node_or_null("DashFlame2") != null, "双推进器尾焰 DashFlame / DashFlame2 已生成")
+	# 带骨骼模型（tools/rig_mecha.py 绑定）：MechaModel/MechaRig/Skeleton3D，16 根骨骼
+	var sk: Skeleton3D = anim.skeleton
+	_check(sk != null and sk.get_bone_count() == 16, "带骨骼模型加载 Skeleton3D（16 根人形骨骼）", str(sk.get_bone_count()) if sk != null else "none")
+	var tl: int = sk.find_bone("thigh.L") if sk != null else -1
+	var tr: int = sk.find_bone("thigh.R") if sk != null else -1
+	var ua_r: int = sk.find_bone("upper_arm.R") if sk != null else -1
 
 	# idle：呼吸起伏
 	await _frames(20)
 	_check(anim.current_state() == "idle", "静止时进入 idle 待机动作", anim.current_state())
 	_check(absf(p.visual.position.y) > 0.001, "idle 有呼吸起伏（visual.position.y）", str(p.visual.position.y))
+	if sk != null:
+		var rest_tl: Quaternion = sk.get_bone_rest(tl).basis.get_rotation_quaternion()
+		var idle_dev: float = sk.get_bone_pose(tl).basis.get_rotation_quaternion().angle_to(rest_tl)
+		_check(idle_dev < 0.15, "idle 时腿部骨骼接近 rest 姿态", str(idle_dev))
 
 	# run：步频起伏 + 侧摆 + 前倾
 	Input.action_press("move_forward")
@@ -205,6 +215,13 @@ func _test_animator() -> void:
 	_check(anim.current_state() == "run", "移动时进入 run 动作", anim.current_state())
 	_check(absf(p.visual.rotation.z) > 0.005, "run 有左右侧摆（rotation.z）", str(p.visual.rotation.z))
 	_check(p.visual.rotation.x < -0.02, "run 有前倾（rotation.x）", str(p.visual.rotation.x))
+	if sk != null:
+		var rest_l: Quaternion = sk.get_bone_rest(tl).basis.get_rotation_quaternion()
+		var rest_r: Quaternion = sk.get_bone_rest(tr).basis.get_rotation_quaternion()
+		var pose_l: Quaternion = sk.get_bone_pose(tl).basis.get_rotation_quaternion()
+		var pose_r: Quaternion = sk.get_bone_pose(tr).basis.get_rotation_quaternion()
+		_check(pose_l.angle_to(rest_l) > 0.1 and pose_r.angle_to(rest_r) > 0.1, "run 双腿骨骼摆动（thigh.L/R 偏离 rest）", "L=%.2f R=%.2f" % [pose_l.angle_to(rest_l), pose_r.angle_to(rest_r)])
+		_check(pose_l.angle_to(pose_r) > 0.15, "run 双腿反相摆动（左右腿姿态相反）", str(pose_l.angle_to(pose_r)))
 	Input.action_release("move_forward")
 	await _frames(10)
 
@@ -221,13 +238,19 @@ func _test_animator() -> void:
 	# attack：武器前刺
 	p.swing_timer = p.swing_window
 	var max_twist := 0.0
+	var max_ua := 0.0
 	for i in 6:
 		await _frames(1)
 		max_twist = maxf(max_twist, absf(p.visual.get_node("MechaModel").rotation.y - PI))
+		if sk != null:
+			var rest_ua: Quaternion = sk.get_bone_rest(ua_r).basis.get_rotation_quaternion()
+			max_ua = maxf(max_ua, sk.get_bone_pose(ua_r).basis.get_rotation_quaternion().angle_to(rest_ua))
 	_check(anim.current_state() == "attack", "挥击时进入 attack 动作", anim.current_state())
 	_check(p.weapon_pivot.position.z < p.animator.weapon_base_z - 0.01, "attack 武器前刺（weapon_pivot.position.z 相对挂点基准）", str(p.weapon_pivot.position.z))
 	# 挥击窗口仅 0.16s，指数平滑后的偏离随帧时序波动（实测 0.03–0.08），取保守下限
 	_check(max_twist > 0.02, "attack 上身扭转（MechaModel.rotation.y 偏离基准 PI）", str(max_twist))
+	if sk != null:
+		_check(max_ua > 0.08, "attack 右臂骨骼前挥（upper_arm.R 偏离 rest）", str(max_ua))
 	p.swing_timer = 0.0
 	await _frames(10)
 

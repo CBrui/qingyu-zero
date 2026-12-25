@@ -19,7 +19,7 @@ func _ready() -> void:
 	var p: Node = _main.current_level.player
 	p.global_position = Vector3(0, 0.05, 0)
 	p.camera.fov = 32.0
-	await _wait(14)
+	await _wait(40)
 
 	# idle（待机呼吸）
 	await _shot("action_idle")

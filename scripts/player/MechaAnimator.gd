@@ -18,6 +18,11 @@ var player: PlayerController
 var model: Node3D
 var weapon_base_z := -0.17
 var flames: Array[MeshInstance3D] = []
+var skeleton: Skeleton3D = null
+var _rest: Array[Transform3D] = []
+var _angles: Array[Vector3] = []
+var _targets: Array[Vector3] = []
+var _bone_idx: Dictionary = {}
 var _t := 0.0
 var _death := 0.0
 var _hit := 0.0
@@ -29,6 +34,14 @@ func setup(p: PlayerController) -> void:
 	model = player.visual.get_node_or_null("MechaModel") as Node3D
 	# 武器挂点基准随身高比例修正变化，运行时读取而非硬编码
 	weapon_base_z = player.weapon_pivot.position.z
+	# 带骨骼模型（humanoid_mecha_rigged.glb）：MechaModel/MechaRig/Skeleton3D
+	skeleton = player.visual.find_child("Skeleton3D", true, false) as Skeleton3D
+	if skeleton != null:
+		for i in skeleton.get_bone_count():
+			_rest.append(skeleton.get_bone_rest(i))
+			_angles.append(Vector3.ZERO)
+			_targets.append(Vector3.ZERO)
+			_bone_idx[skeleton.get_bone_name(i)] = i
 	_build_flames()
 
 
@@ -102,9 +115,9 @@ func _process(delta: float) -> void:
 		_hit = 0.0
 	elif attacking:
 		_state = "attack"
-		# 0→1 的挥击进度：前段蓄力后仰、中段前刺并扭转上身、末段回收
+		# 0→1 的挥击进度：快速前挥到位并保持，窗口结束再平滑回收（sin 曲线在 0.16s 窗口里太小）
 		var k: float = 1.0 - clampf(player.swing_timer / max(player.swing_window, 0.001), 0.0, 1.0)
-		var s: float = sin(k * PI)
+		var s: float = clampf(k * 2.4, 0.0, 1.0)
 		pitch = lerpf(0.20, -0.30, s)
 		# 单向为主的挥击扭转（小幅蓄力回摆 + 明显前挥），避免正负抵消让动作看不出来
 		twist = 0.10 * (1.0 - s) - 0.55 * s
@@ -152,3 +165,82 @@ func _process(delta: float) -> void:
 		f.visible = show_flame
 		if f.visible:
 			f.scale = Vector3(pulse, 0.95 + pulse * 0.3, pulse)
+
+	_apply_skeleton(delta, speed)
+
+
+## 把目标角度写到某根骨骼（绕模型 X=前后摆 / Y=扭转 / Z=侧摆，父空间表达）
+func _tgt(bone_name: String, rx: float = 0.0, ry: float = 0.0, rz: float = 0.0) -> void:
+	if not _bone_idx.has(bone_name):
+		return
+	_targets[int(_bone_idx[bone_name])] = Vector3(rx, ry, rz)
+
+
+## 骨骼层：六态驱动 16 根人形骨骼（带骨骼模型才生效；无骨骼时静默跳过）
+func _apply_skeleton(delta: float, speed: float) -> void:
+	if skeleton == null or _targets.is_empty():
+		return
+	for i in _targets.size():
+		_targets[i] = Vector3.ZERO
+
+	match _state:
+		"run":
+			var phase: float = _t * (8.0 + speed * 0.9)
+			var sw: float = sin(phase)
+			# 双腿交替前后摆，后摆侧屈膝；双臂反相摆动
+			_tgt("thigh.L", sw * 0.55)
+			_tgt("thigh.R", -sw * 0.55)
+			_tgt("shin.L", clampf(-sw, 0.0, 1.0) * 0.85)
+			_tgt("shin.R", clampf(sw, 0.0, 1.0) * 0.85)
+			_tgt("upper_arm.L", -sw * 0.5)
+			_tgt("upper_arm.R", sw * 0.5)
+			_tgt("forearm.L", 0.2 + clampf(-sw, 0.0, 1.0) * 0.35)
+			_tgt("forearm.R", 0.2 + clampf(sw, 0.0, 1.0) * 0.35)
+		"dash":
+			_tgt("thigh.L", -0.45)
+			_tgt("thigh.R", -0.45)
+			_tgt("shin.L", 0.7)
+			_tgt("shin.R", 0.7)
+			_tgt("upper_arm.L", -0.6)
+			_tgt("upper_arm.R", -0.6)
+			_tgt("forearm.L", 0.35)
+			_tgt("forearm.R", 0.35)
+		"attack":
+			var kk: float = 1.0 - clampf(player.swing_timer / max(player.swing_window, 0.001), 0.0, 1.0)
+			var sw2: float = clampf(kk * 2.4, 0.0, 1.0)
+			# 右臂前挥（武器挂右手），左臂反向平衡，胸椎扭转
+			_tgt("upper_arm.R", -1.7 * sw2)
+			_tgt("forearm.R", -0.6 * sw2)
+			_tgt("upper_arm.L", 0.5 * sw2)
+			_tgt("chest", 0.0, 0.35 * sw2)
+		"hit":
+			_tgt("upper_arm.L", 0.25, 0.0, 0.3)
+			_tgt("upper_arm.R", 0.25, 0.0, -0.3)
+			_tgt("forearm.L", 0.5)
+			_tgt("forearm.R", 0.5)
+		"death":
+			_tgt("thigh.L", 0.2)
+			_tgt("thigh.R", 0.2)
+			_tgt("shin.L", 0.35)
+			_tgt("shin.R", 0.35)
+			_tgt("upper_arm.L", 0.3)
+			_tgt("upper_arm.R", 0.3)
+		_:
+			# idle：呼吸带动胸椎与双臂轻摆
+			var br: float = sin(_t * 2.2) * 0.03
+			_tgt("chest", br)
+			_tgt("upper_arm.L", br * 0.6)
+			_tgt("upper_arm.R", br * 0.6)
+
+	var k: float = 1.0 - exp(-18.0 * delta)
+	for i in _targets.size():
+		_angles[i] = _angles[i].lerp(_targets[i], k)
+		var a: Vector3 = _angles[i]
+		var b: Basis = Basis.IDENTITY
+		if a.x != 0.0:
+			b = b.rotated(Vector3.RIGHT, a.x)
+		if a.y != 0.0:
+			b = b.rotated(Vector3.UP, a.y)
+		if a.z != 0.0:
+			b = b.rotated(Vector3.BACK, a.z)
+		skeleton.set_bone_pose(i, Transform3D(b * _rest[i].basis, _rest[i].origin))

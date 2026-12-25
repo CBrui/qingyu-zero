@@ -116,7 +116,8 @@ func _mat(color: Color, emission: float = 0.0) -> StandardMaterial3D:
 
 ## 玩家模型（humanoid_mecha.glb，原始 2.5m 高）；缺失时退回灰盒几何体。
 ## 世界身高 = PLAYER_HEIGHT（1.9m，略高于 1.75m 的正常人类）→ 局部缩放 1.9 / 2.5 = 0.76
-const PLAYER_MODEL_PATH := "res://assets/models/player/humanoid_mecha.glb"
+## 带骨骼版（tools/rig_mecha.py 用 Blender 绑定：16 根人形骨骼 + 刚性权重）
+const PLAYER_MODEL_PATH := "res://assets/models/player/humanoid_mecha_rigged.glb"
 const PLAYER_MODEL_HEIGHT := 2.5
 
 
