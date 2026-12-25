@@ -42,6 +42,7 @@ func _ready() -> void:
 	await _test_integration()
 	await _test_hp_bar()
 	await _test_animator()
+	await _test_camera()
 	print("-".repeat(60))
 	print("通过 %d 项，失败 %d 项" % [passed, failed])
 	print("RESULT: " + ("ALL PASS" if failed == 0 else "FAILED"))
@@ -311,6 +312,71 @@ func _test_animator() -> void:
 	_check(_approx(p.visual.get_node("MechaModel").scale.x, 0.76, 0.01), "动作组件不改机甲身高换算 scale（1.9m 比例修正后为 0.76）")
 	_check(_approx(p.visual.scale.x, 1.0), "动作组件不改 visual.scale（闪白由 PlayerController 管）")
 	AudioManager.stop_footstep_loop()
+	p.queue_free()
+	await _frames(3)
+
+
+# =====================================================================
+# 鼠标轨道相机（yaw / pitch / WASD 相对相机 / 人物跟随视角）
+# =====================================================================
+
+func _test_camera() -> void:
+	print("\n== 鼠标轨道相机（yaw / pitch / WASD 相对相机 / 人物跟随视角） ==")
+	GameState.reset_new_game()
+	var packed: PackedScene = load("res://scenes/player/Player.tscn")
+	var p: Node = packed.instantiate()
+	get_tree().root.add_child(p)
+	await _frames(8)
+	_check(_approx(p.cam_yaw, 0.0, 0.001), "相机初始 yaw = 0（相机在玩家 +Z 侧）", str(p.cam_yaw))
+	_check(p.cam_pitch > 0.4 and p.cam_pitch < 0.7, "相机初始俯仰 ≈30°（与原固定偏移等价）", str(p.cam_pitch))
+	_check(p._mouse_captured, "可操作状态捕获鼠标（_mouse_captured = true）")
+
+	# 鼠标右移 → yaw 减小（视角右转）；俯仰受上下限钳制
+	var ev := InputEventMouseMotion.new()
+	ev.relative = Vector2(200.0, 0.0)
+	p._unhandled_input(ev)
+	_check(p.cam_yaw < -0.3, "鼠标右移 → cam_yaw 减小（视角右转）", str(p.cam_yaw))
+	var ev2 := InputEventMouseMotion.new()
+	ev2.relative = Vector2(0.0, 5000.0)
+	p._unhandled_input(ev2)
+	_check(p.cam_pitch <= p.CAM_PITCH_MAX + 0.001, "俯仰上限钳制（CAM_PITCH_MAX）", str(p.cam_pitch))
+	var ev3 := InputEventMouseMotion.new()
+	ev3.relative = Vector2(0.0, -10000.0)
+	p._unhandled_input(ev3)
+	_check(p.cam_pitch >= p.CAM_PITCH_MIN - 0.001, "俯仰下限钳制（CAM_PITCH_MIN）", str(p.cam_pitch))
+
+	# 相机绕玩家球面：yaw=90° 时绕到 +X 侧，距离保持 cam_dist
+	p.cam_yaw = PI * 0.5
+	p.cam_pitch = 0.5339
+	await get_tree().create_timer(0.7).timeout
+	var focus: Vector3 = p.global_position + Vector3(0, 1.2 * p.BODY_SCALE, 0)
+	var horiz: float = Vector2(p.camera.global_position.x - focus.x, p.camera.global_position.z - focus.z).length()
+	var want_h: float = cos(p.cam_pitch) * p.cam_dist
+	_check(absf(horiz - want_h) < 0.5, "相机水平距离 = cos(pitch)·cam_dist（绕球面）", "%.2f vs %.2f" % [horiz, want_h])
+	_check(p.camera.global_position.x > focus.x + 1.0, "cam_yaw=90° 时相机绕到 +X 侧", str(p.camera.global_position.x - focus.x))
+
+	# WASD 相对相机：cam_yaw=90°（相机在 +X 侧，前方 = -X），按 W 朝 -X 移动
+	var x0: float = p.global_position.x
+	Input.action_press("move_forward")
+	await _frames(20)
+	Input.action_release("move_forward")
+	await _frames(4)
+	_check(p.global_position.x < x0 - 0.4, "cam_yaw=90° 时按 W 朝相机前方（-X）移动", "x %.2f -> %.2f" % [x0, p.global_position.x])
+
+	# 人物朝向跟随视角：待机时 visual.rotation.y 转向相机前方
+	p.cam_yaw = PI * 0.5
+	await _frames(40)
+	var want_facing: float = atan2(1.0, 0.0)
+	_check(absf(angle_difference(p.visual.rotation.y, want_facing)) < 0.15, "待机时人物朝向跟随视角（面向相机前方）", "%.2f vs %.2f" % [p.visual.rotation.y, want_facing])
+
+	# UI 阻塞时释放鼠标，关闭后重新捕获
+	GameState.ui_blocked = true
+	await _frames(3)
+	_check(not p._mouse_captured, "UI 阻塞时释放鼠标（可点击按钮）")
+	GameState.ui_blocked = false
+	await _frames(3)
+	_check(p._mouse_captured, "UI 关闭后重新捕获鼠标")
+	GameState.ui_blocked = false
 	p.queue_free()
 	await _frames(3)
 

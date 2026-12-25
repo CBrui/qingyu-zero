@@ -13,6 +13,10 @@ const GRAVITY := 24.0
 const BODY_SCALE := 1.0
 const PLAYER_HEIGHT := 1.9
 const CAM_OFFSET := Vector3(0.0, 6.4, 8.8)
+## 鼠标轨道相机：俯仰限制（约 9°–66°）、灵敏度（弧度/像素）
+const CAM_PITCH_MIN := 0.16
+const CAM_PITCH_MAX := 1.15
+const MOUSE_SENS := 0.0026
 const DASH_TIME := 0.18
 const SKILL_RADIUS := 4.6
 ## 固定移动速度（角色没有“速度”属性）
@@ -49,6 +53,11 @@ var _dead := false
 var _bob_t := 0.0
 var _dash_sfx: AudioStreamPlayer = null
 var _camera_trauma: float = 0.0
+## 轨道相机状态：水平角 yaw（0 = 相机在玩家 +Z 侧看向 -Z）、俯仰 pitch、距离 dist
+var cam_yaw := 0.0
+var cam_pitch := 0.5339
+var cam_dist := 10.22
+var _mouse_captured := false
 
 
 func _ready() -> void:
@@ -84,6 +93,10 @@ func _ready() -> void:
 	camera.current = true
 	add_child(camera)
 	camera.top_level = true
+	# 轨道相机初始姿态：与原固定偏移 (0, 6.4, 8.8) 等价（聚焦点在脚上 1.2m）
+	cam_yaw = 0.0
+	cam_pitch = atan2(CAM_OFFSET.y - 1.2 * BODY_SCALE, Vector2(CAM_OFFSET.x, CAM_OFFSET.z).length())
+	cam_dist = Vector3(CAM_OFFSET.x, CAM_OFFSET.y - 1.2 * BODY_SCALE, CAM_OFFSET.z).length()
 	camera.global_position = global_position + CAM_OFFSET
 	camera.look_at(global_position + Vector3(0, 1.2 * BODY_SCALE, 0), Vector3.UP)
 
@@ -101,6 +114,10 @@ func _exit_tree() -> void:
 	# 切区域 / 死亡重试时玩家被销毁，脚步循环与冲刺推进器音也要停
 	AudioManager.stop_footstep_loop()
 	_stop_dash_sfx()
+	# 释放鼠标，避免切区域 / 重试后光标仍被捕获
+	if _mouse_captured:
+		_mouse_captured = false
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 # =====================================================================
@@ -268,6 +285,7 @@ func _style_weapon(arm_size: Vector3, tip_size: Vector3, arm_color: Color, arm_e
 # =====================================================================
 
 func _physics_process(delta: float) -> void:
+	_sync_mouse_mode()
 	if _dead:
 		AudioManager.stop_footstep_loop()
 		_stop_dash_sfx()
@@ -301,9 +319,11 @@ func _physics_process(delta: float) -> void:
 
 	GameState.regen_energy(6.0 * delta)
 
-	# ---- 输入 ----
+	# ---- 输入（WASD 相对相机朝向：W 始终朝相机前方）----
 	var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var dir := Vector3(input_vec.x, 0.0, input_vec.y)
+	var cam_forward := Vector3(-sin(cam_yaw), 0.0, -cos(cam_yaw))
+	var cam_right := Vector3(cos(cam_yaw), 0.0, -sin(cam_yaw))
+	var dir := cam_right * input_vec.x + cam_forward * (-input_vec.y)
 	if dir.length() > 0.1:
 		dir = dir.normalized()
 
@@ -345,6 +365,9 @@ func _physics_process(delta: float) -> void:
 
 	if dir.length() > 0.1:
 		visual.rotation.y = lerp_angle(visual.rotation.y, atan2(-dir.x, -dir.z), 14.0 * delta)
+	else:
+		# 待机时人物朝向跟随视角（面向相机前方），鼠标转动视角时人物跟着转
+		visual.rotation.y = lerp_angle(visual.rotation.y, atan2(-cam_forward.x, -cam_forward.z), 6.0 * delta)
 
 	# ---- 挥击窗口 ----
 	if swing_timer > 0.0:
@@ -371,15 +394,42 @@ func add_camera_shake(amount: float) -> void:
 
 
 func _update_camera(delta: float) -> void:
-	var target := global_position + CAM_OFFSET
+	# 鼠标轨道相机：以玩家（脚上 1.2m）为焦点，按 yaw / pitch 绕球面，距离 cam_dist
+	var focus := global_position + Vector3(0.0, 1.2 * BODY_SCALE, 0.0)
+	var offset := Vector3(
+		sin(cam_yaw) * cos(cam_pitch),
+		sin(cam_pitch),
+		cos(cam_yaw) * cos(cam_pitch)) * cam_dist
+	var target := focus + offset
 	var k: float = 1.0 - exp(-7.0 * delta)
 	camera.global_position = camera.global_position.lerp(target, k)
-	camera.look_at(global_position + Vector3(0, 1.2 * BODY_SCALE, 0), Vector3.UP)
+	camera.look_at(focus, Vector3.UP)
 	_camera_trauma = maxf(0.0, _camera_trauma - delta * 2.4)
 	if _camera_trauma > 0.001:
 		var s: float = _camera_trauma * _camera_trauma
 		camera.global_position += Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * (0.5 * s)
 		camera.rotate_object_local(Vector3.FORWARD, randf_range(-1.0, 1.0) * 0.04 * s)
+
+
+## 鼠标转动视角：捕获状态下鼠标移动改 yaw / pitch（pitch 限制 9°–66°）
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and _mouse_captured:
+		var mm: InputEventMouseMotion = event
+		cam_yaw -= mm.relative.x * MOUSE_SENS
+		cam_pitch = clampf(cam_pitch + mm.relative.y * MOUSE_SENS, CAM_PITCH_MIN, CAM_PITCH_MAX)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		# 点击窗口重新捕获鼠标（UI 关闭 / 失焦后）
+		if not (GameState.ui_blocked or GameState.game_over or GameState.victory or _dead):
+			_sync_mouse_mode()
+
+
+## 鼠标模式：可操作时捕获（鼠标转动视角），UI 弹窗 / 结算 / 死亡时释放以便点击按钮
+func _sync_mouse_mode() -> void:
+	var want: bool = not (GameState.ui_blocked or GameState.game_over or GameState.victory or _dead)
+	if want == _mouse_captured:
+		return
+	_mouse_captured = want
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if want else Input.MOUSE_MODE_VISIBLE
 
 
 # =====================================================================

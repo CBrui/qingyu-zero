@@ -24,6 +24,13 @@ func _ready() -> void:
 	# idle（待机呼吸）
 	await _shot("action_idle")
 
+	# 鼠标轨道相机：cam_yaw 转 35°（相机绕到玩家侧后方）拍一张，再转回
+	p.cam_yaw = deg_to_rad(35.0)
+	await _wait(45)
+	await _shot("action_view_rotated")
+	p.cam_yaw = 0.0
+	await _wait(45)
+
 	# run（移动：步频起伏 + 侧摆 + 前倾）
 	Input.action_press("move_forward")
 	await _wait(18)
