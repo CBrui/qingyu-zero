@@ -25,11 +25,9 @@ func _on_site_interacted(site_id: String, _player: Node) -> void:
 	var main := get_tree().get_first_node_in_group("main")
 	if main == null:
 		return
-	main.show_dialog("操作指引 · 登陆校验", [
-		"移动：W A S D　　冲刺：Shift（消耗能量）",
-		"普通攻击：J　　净化脉冲：K（消耗 30 能量，范围伤害）",
-		"交互：E　　靠近任务地标、装备、信标、终端时会出现按键提示",
-		"任务按左侧「区域目标」清单顺序推进：先到地标校准，再清怪 / 拾装备 / 重启能源节点。",
-		"地标都标在整岛地图上（data/missions.json 的 island_pos 为整岛模型坐标）。",
-		"全部完成后区域净化、区域门开启；支线里有装备和存档点，别错过。",
+	main.show_dialog("操作指引", [
+		"移动：W A S D　　冲刺：Shift　　普通攻击：J　　净化脉冲：K",
+		"主目标：靠近能源节点，按住 E 修复。",
+		"受击会打断读条；节点附近的怪物会拖慢读条。",
+		"修复完成即开启区域门；任务地标、装备与存档点为可选内容。",
 	])

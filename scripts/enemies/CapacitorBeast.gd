@@ -57,7 +57,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var d: float = dist_to_player()
 	var dir: Vector3 = dir_to_player()
-	var charge_range: float = float(params.get("charge_range", 8.0))
+	var charge_range: float = aggro_range(float(params.get("charge_range", 8.0)))
 	var slam_radius: float = float(params.get("slam_radius", 3.0))
 	var windup_time: float = float(params.get("windup_time", 1.0))
 	var cooldown: float = float(params.get("cooldown", 3.0))

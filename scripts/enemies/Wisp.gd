@@ -58,7 +58,7 @@ func _physics_process(delta: float) -> void:
 	move_horizontal(move, move_speed, delta)
 	face(dir, delta)
 
-	if attack_cd <= 0.0 and player != null and d <= 12.0:
+	if attack_cd <= 0.0 and player != null and d <= aggro_range(12.0):
 		attack_cd = float(params.get("attack_interval", 2.5))
 		_shoot()
 

@@ -22,12 +22,11 @@ var weapon_bar: HBoxContainer
 var weapon_labels: Dictionary = {}
 var objective_panel: PanelContainer
 var obj_title: Label
-var obj_node: Label
-var obj_enemies: Label
-var obj_pickups: Label
+var obj_primary: Label
+var obj_optional: Label
+var obj_equip: Label
+var obj_threat: Label
 var obj_ready: Label
-var mission_box: VBoxContainer
-var mission_labels: Array = []
 var _last_objectives: Dictionary = {}
 var weapon_title: Label
 var weapon_stats: Label
@@ -144,26 +143,29 @@ func _ready() -> void:
 	toast_label.modulate.a = 0.0
 	root.add_child(toast_label)
 
-	# ---- 左侧：区域目标（整岛任务链动态清单 + 通行三条件汇总） ----
-	objective_panel = _make_panel(Vector2(22, 274), Vector2(300, 0))
+	# ---- 左侧：任务目标（主目标 / 可选任务 / 威胁，精简） ----
+	objective_panel = _make_panel(Vector2(22, 274), Vector2(320, 0))
 	root.add_child(objective_panel)
 	var ov := VBoxContainer.new()
 	ov.add_theme_constant_override("separation", 2)
 	objective_panel.add_child(ov)
-	obj_title = _make_label("区域目标", 16, Color(0.6, 0.85, 0.95))
+	obj_title = _make_label("任务目标", 16, Color(0.6, 0.85, 0.95))
 	ov.add_child(obj_title)
-	mission_box = VBoxContainer.new()
-	mission_box.add_theme_constant_override("separation", 1)
-	ov.add_child(mission_box)
-	var cond_title := _make_label("— 通行条件 —", 14, Color(0.5, 0.7, 0.8))
-	ov.add_child(cond_title)
-	obj_node = _make_label("", 15, Color(0.85, 0.88, 0.92))
-	ov.add_child(obj_node)
-	obj_enemies = _make_label("", 15, Color(0.85, 0.88, 0.92))
-	ov.add_child(obj_enemies)
-	obj_pickups = _make_label("", 15, Color(0.85, 0.88, 0.92))
-	ov.add_child(obj_pickups)
-	obj_ready = _make_label("→ 区域已净化，前往区域门", 15, Color(1.0, 0.86, 0.3))
+	obj_primary = _make_label("", 16, Color(0.9, 0.95, 1.0))
+	obj_primary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	obj_primary.custom_minimum_size = Vector2(292, 0)
+	ov.add_child(obj_primary)
+	obj_optional = _make_label("", 14, Color(0.9, 0.84, 0.6))
+	obj_optional.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	obj_optional.custom_minimum_size = Vector2(292, 0)
+	ov.add_child(obj_optional)
+	obj_equip = _make_label("", 14, Color(0.9, 0.84, 0.6))
+	ov.add_child(obj_equip)
+	obj_threat = _make_label("", 13, Color(0.75, 0.78, 0.82))
+	obj_threat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	obj_threat.custom_minimum_size = Vector2(292, 0)
+	ov.add_child(obj_threat)
+	obj_ready = _make_label("→ 区域门开启", 15, Color(1.0, 0.86, 0.3))
 	obj_ready.visible = false
 	ov.add_child(obj_ready)
 
@@ -261,7 +263,7 @@ func _process(_delta: float) -> void:
 
 
 func _update_objectives() -> void:
-	## 轮询当前关卡的任务链（顺序推进）+ 通行三条件，有变化才刷新
+	## 轮询当前关卡的任务目标，有变化才刷新
 	var main := get_tree().get_first_node_in_group("main")
 	if main == null:
 		return
@@ -281,48 +283,68 @@ func _update_objectives() -> void:
 
 
 func _render_objectives(o: Dictionary) -> void:
-	obj_title.text = "区域目标 · 「%s」" % String(o.get("region_name", ""))
-	_render_mission_lines(o)
-	var needs_node: bool = bool(o.get("needs_node", true))
-	obj_node.visible = needs_node
-	if needs_node:
-		_set_obj_line(obj_node, bool(o.get("node_done", false)), "重启能源节点", "")
-	var e_done: int = int(o.get("enemies_done", 0))
-	var e_total: int = int(o.get("enemies_total", 0))
-	_set_obj_line(obj_enemies, e_done >= e_total, "击败所有怪物", "（本区无）" if e_total == 0 else " %d/%d" % [e_done, e_total])
-	var p_done: int = int(o.get("pickups_done", 0))
-	var p_total: int = int(o.get("pickups_total", 0))
-	_set_obj_line(obj_pickups, p_done >= p_total, "拾取所有装备", "（本区无）" if p_total == 0 else " %d/%d" % [p_done, p_total])
-	obj_ready.visible = bool(o.get("ready", false))
-	if obj_ready.visible:
-		obj_ready.text = "→ 区域已净化，前往区域门"
+	obj_title.text = "任务目标 · 「%s」" % String(o.get("region_name", ""))
+	var ptype: String = String(o.get("primary_type", "repair"))
+	var ptext: String = String(o.get("primary_text", "修复能源节点"))
+	var done: bool = bool(o.get("primary_done", false))
+	if ptype == "boss":
+		_set_obj_line(obj_primary, done, ptext, "")
+	else:
+		var pct: int = int(round(float(o.get("repair_progress", 0.0)) * 100.0))
+		var suffix: String = " · 按住 E"
+		if done:
+			suffix = ""
+		elif bool(o.get("interrupted", false)):
+			suffix = " · 中断（%d%%）" % pct
+		elif bool(o.get("repairing", false)):
+			suffix = " · 修复中 %d%%" % pct
+		elif pct > 0:
+			suffix = " · %d%%" % pct
+		_set_obj_line(obj_primary, done, ptext, suffix)
+		if not done and (bool(o.get("repairing", false)) or bool(o.get("interrupted", false))):
+			obj_primary.add_theme_color_override("font_color",
+				Color(0.55, 0.9, 1.0) if not bool(o.get("interrupted", false)) else Color(1.0, 0.65, 0.4))
 
+	# 可选任务：只显示当前一项（带方位距离），全部完成则显示已完成
+	var active: Dictionary = o.get("optional_active", {})
+	var opt_text: String = ""
+	if not active.is_empty():
+		opt_text = "可选：" + String(active.get("label", ""))
+		var hint := _direction_hint(o.get("player_pos", []), active.get("pos", []))
+		if hint != "":
+			opt_text += "  " + hint
+	elif int(o.get("optional_steps_total", 0)) > 0:
+		opt_text = "可选：已完成" if int(o.get("optional_steps_done", 0)) >= int(o.get("optional_steps_total", 0)) else "可选：进行中"
+	obj_optional.text = opt_text
+	obj_optional.visible = opt_text != ""
 
-func _render_mission_lines(o: Dictionary) -> void:
-	## 动态任务清单：√ 已完成 / ▶ 当前任务（带方位距离）/ · 待办
-	var missions: Array = o.get("missions", [])
-	while mission_labels.size() < missions.size():
-		var l := _make_label("", 15, Color(0.85, 0.88, 0.92))
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size = Vector2(272, 0)
-		mission_box.add_child(l)
-		mission_labels.append(l)
-	for i in mission_labels.size():
-		var l: Label = mission_labels[i]
-		l.visible = i < missions.size()
-		if i >= missions.size():
-			continue
-		var m: Dictionary = missions[i]
-		var prefix := "√ " if bool(m.get("done", false)) else ("▶ " if bool(m.get("active", false)) else "· ")
-		var text: String = prefix + String(m.get("label", ""))
-		if bool(m.get("active", false)):
-			var hint := _direction_hint(o.get("player_pos", []), m.get("pos", []))
-			if hint != "":
-				text += "  " + hint
-		l.text = text
-		l.add_theme_color_override("font_color",
-			Color(0.55, 0.95, 0.7) if bool(m.get("done", false)) else
-			(Color(1.0, 0.86, 0.35) if bool(m.get("active", false)) else Color(0.62, 0.68, 0.74)))
+	# 装备回收
+	var od: int = int(o.get("optional_done", 0))
+	var ot: int = int(o.get("optional_total", 0))
+	obj_equip.visible = ot > 0
+	if ot > 0:
+		obj_equip.text = "装备：%d/%d" % [od, ot]
+		obj_equip.add_theme_color_override("font_color", Color(0.55, 0.95, 0.7) if od >= ot else Color(0.9, 0.84, 0.6))
+
+	# 威胁与近身干扰
+	var alive: int = int(o.get("enemies_alive", 0))
+	var interference: int = int(o.get("interference_count", 0))
+	var speed_scale: float = float(o.get("repair_speed_scale", 1.0))
+	if ptype == "boss":
+		obj_threat.text = "威胁：母巢会召唤援军"
+		obj_threat.add_theme_color_override("font_color", Color(1.0, 0.75, 0.55))
+	elif alive > 0:
+		obj_threat.text = "威胁：%d 只怪物" % alive
+		if interference > 0:
+			obj_threat.text += " · 近身 %d 只拖慢 ×%.2f" % [interference, speed_scale]
+		obj_threat.add_theme_color_override("font_color", Color(1.0, 0.75, 0.55))
+	else:
+		obj_threat.text = "威胁：暂无"
+		obj_threat.add_theme_color_override("font_color", Color(0.6, 0.66, 0.7))
+
+	obj_ready.visible = done
+	if done:
+		obj_ready.text = "→ 母巢已平息" if ptype == "boss" else "→ 区域门开启"
 
 
 func _direction_hint(player_pos: Array, target_pos: Array) -> String:

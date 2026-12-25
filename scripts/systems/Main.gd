@@ -81,6 +81,7 @@ func go_to_region(region_id: String, hint: String = "start") -> void:
 	GameState.current_region = region_id
 	GameState.spawn_hint = hint
 	GameState.prompt_text = ""
+	GameState.repair_active = false
 	AudioManager.enter_scene(String(REGION_AUDIO_SCENE.get(region_id, "explore")))
 	var packed: PackedScene = load(REGION_SCENES[region_id])
 	if packed == null:
@@ -115,10 +116,11 @@ func _show_intro() -> void:
 		return
 	_intro_shown = true
 	show_dialog("归蓝者 · 任务简报", [
-		"2048 年，风暴潮之夜。青屿岛储能电站热失控，能源管理系统「盖娅」被错误数据误导，把「最大化输出功率」当成了唯一目标。",
-		"你是「归蓝者」，驾驶机甲「青鸾-07」登陆青屿。任务不是消灭，而是修复：净化污染体，重启风电、光伏与储能节点。",
-		"操作：W A S D 移动　Shift 冲刺　J 普通攻击　K 净化脉冲　E 交互",
-		"先去光伏阵列区：击败 3 只漏电巡检无人机，区域净化后前方区域门会打开。支线里有装备和存档点，别错过。",
+		"2048 年，风暴潮之夜。青屿岛储能电站热失控，能源管理系统「盖娅」把「最大化输出功率」当成了唯一目标。",
+		"驾驶机甲「青鸾-07」登陆青屿：修复各区域能源节点，最后平息岛心污染母巢。",
+		"修复：靠近能源节点按住 E。受击会打断读条，节点附近的怪物会拖慢读条。",
+		"操作：W A S D 移动 · Shift 冲刺 · J 普通攻击 · K 净化脉冲 · 按住 E 修复 / 交互",
+		"任务地标、装备与存档点均为可选内容。",
 	])
 
 

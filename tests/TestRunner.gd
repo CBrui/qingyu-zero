@@ -32,6 +32,7 @@ func _ready() -> void:
 	_test_weapons()
 	_test_regions()
 	_test_missions()
+	_test_mission_flow_config()
 	_test_drops()
 	AudioManager.sfx_played.connect(_on_sfx_counted)
 	GameState.toast_requested.connect(_on_toast)
@@ -131,14 +132,24 @@ func _points_clear(level: Node) -> Array:
 
 
 func _complete_sites(lvl: Node) -> void:
-	## 完成本区全部任务地标（按整岛地图分配的校准 / 剧情站点），不弹剧情对话，
-	## 让通行条件用例专注在三条件上；任务链本身由下面的专项用例覆盖。
+	## 完成本区全部任务地标（可选任务链），不弹剧情对话
 	for s in lvl.mission_sites:
 		var sid := String(s.get("site_id"))
 		GameState.complete_site(sid)
 		if is_instance_valid(s) and s.has_method("mark_done"):
 			s.mark_done()
 	lvl._check_ready()
+
+
+func _repair_node(node: Node, p_player: Node, repair_sec: float = 0.4) -> void:
+	## 按真实流程按住 E 完成修复（测试中缩短读条时间）
+	node.repair_time = repair_sec
+	p_player.global_position = node.global_position + Vector3(0, 0.05, 1.5)
+	await _frames(2)
+	Input.action_press("interact")
+	node._process(repair_sec + 0.2)
+	Input.action_release("interact")
+	await _frames(4)
 
 
 func _check(cond: bool, name: String, detail: String = "") -> void:
@@ -317,6 +328,23 @@ func _test_regions() -> void:
 	GameState.clear_region("solar_array")
 	_check(GameState.is_region_unlocked("wind_slope"), "净化光伏阵列 → 风电坡地解锁")
 	_check(GameState.is_region_unlocked("maintenance_tunnel"), "支线维修通道解锁")
+
+
+func _test_mission_flow_config() -> void:
+	print("\n== 任务流程配置（修复主目标 / 增援 / 近身干扰） ==")
+	var repair: Dictionary = GameState.mission_cfg().get("repair", {})
+	var swarm: Dictionary = GameState.mission_cfg().get("swarm", {})
+	_check(float(repair.get("channel_time", 0.0)) > 0.0 and float(repair.get("range", 0.0)) > 0.0, "修复读条参数齐全（时长 / 范围）")
+	_check(float(repair.get("damage_progress_loss", 0.0)) > 0.0 and float(repair.get("interrupt_lockout", -1.0)) >= 0.0 and float(repair.get("decay_rate", -1.0)) >= 0.0, "受击打断参数齐全（损失进度 / 锁定 / 衰减）")
+	_check(float(repair.get("interference_radius", 0.0)) > 0.0 and float(repair.get("interference_per_enemy", 0.0)) > 0.0 and float(repair.get("interference_cap", 0.0)) > 0.0, "近身干扰参数齐全（半径 / 每只减速 / 上限）")
+	_check(float(swarm.get("interval", 0.0)) > 0.0 and int(swarm.get("count", 0)) >= 1 and int(swarm.get("max_alive", 0)) >= 1 and int(swarm.get("extraction_count", 0)) >= 0, "增援波参数齐全（间隔 / 数量 / 上限 / 撤离波）")
+	for rid in ["dock", "solar_array", "wind_slope", "storage_core", "nest"]:
+		var r: Dictionary = GameState.regions_db.get(rid, {})
+		_check(String(r.get("primary", "")) != "", "区域「%s」有主目标" % rid)
+		if rid != "nest":
+			_check(float(r.get("repair_time", 0.0)) > 0.0, "区域「%s」配置修复读条时长" % rid)
+		if rid in ["solar_array", "wind_slope", "storage_core"]:
+			_check(String(r.get("reinforce", "")) != "", "区域「%s」配置修复增援" % rid)
 
 
 func _json_file(path: String) -> Dictionary:
@@ -612,7 +640,7 @@ func _test_integration() -> void:
 	_check(_sfx_count("ui_click") == 1, "点击按钮只响一次 ui_click（自动接线，无重复）", str(_sfx_count("ui_click")))
 
 	_check(_main.current_level != null, "Main 加载了码头关卡")
-	_check(not GameState.is_region_cleared("dock"), "码头初始未净化（需完成三项通行条件）")
+	_check(not GameState.is_region_cleared("dock"), "码头初始未净化（需修复能源节点）")
 	_check(AudioManager.current_scene_id == "explore", "码头进入探索音效场景（explore）", AudioManager.current_scene_id)
 	var player: Node = _main.current_level.player
 	_check(player != null, "玩家已生成")
@@ -847,26 +875,50 @@ func _test_integration() -> void:
 	await _physics_frames(3)
 	_check(player.global_position.x - ox > 2.0, "开阔地行走不受阻挡", "dx=%.2f" % (player.global_position.x - ox))
 
-	print("\n== 集成：进入下一关的三项条件（码头：能源节点） ==")
+	print("\n== 集成：DRG 式任务流程（码头：按住 E 读条修复 → 区域门） ==")
 	var dock_level: Node = _main.current_level
-	_check(dock_level.get("power_node") != null, "码头生成能源节点")
+	var dock_node: Node = dock_level.get("power_node")
+	_check(dock_node != null, "码头生成能源节点")
+	_check(String(dock_level.get("primary_type")) == "repair" and String(dock_level.get("primary_text")).contains("修复"), "主目标为修复能源节点", String(dock_level.get("primary_text")))
 	await _frames(2)
-	_check(_main.hud.obj_title.text.contains("码头"), "左侧「区域目标」显示当前区域", _main.hud.obj_title.text)
-	_check(_main.hud.obj_node.text.begins_with("×"), "未重启时目标显示 ×", _main.hud.obj_node.text)
-	_check(_main.hud.obj_enemies.text.begins_with("√") and _main.hud.obj_pickups.text.begins_with("√"), "无怪物 / 无装备的区域自动满足另外两项", _main.hud.obj_enemies.text + " | " + _main.hud.obj_pickups.text)
-	_check(_main.hud.mission_labels.size() >= 2 and _main.hud.mission_labels[0].text.begins_with("▶"),
-		"HUD 动态任务清单高亮当前任务", _main.hud.mission_labels[0].text if not _main.hud.mission_labels.is_empty() else "none")
-	_complete_sites(dock_level)
-	dock_level.power_node.interact(player)
+	_check(_main.hud.obj_title.text.contains("码头"), "左侧「任务目标」显示当前区域", _main.hud.obj_title.text)
+	_check(_main.hud.obj_primary.text.begins_with("×") and _main.hud.obj_primary.text.contains("按住 E"), "未修复时主目标显示 × 与操作提示", _main.hud.obj_primary.text)
+	_check(_main.hud.obj_optional.text.contains("码头调度塔") and _main.hud.obj_optional.text.begins_with("可选："), "可选任务显示当前地标与方位", _main.hud.obj_optional.text)
+	_check(_main.hud.obj_threat.text == "威胁：暂无", "无怪物时威胁提示精简为「暂无」", _main.hud.obj_threat.text)
+
+	# 点按 E 不够：必须按住读条
+	await _tap_key(KEY_E)
+	await _frames(2)
+	_check(not GameState.is_region_cleared("dock") and not bool(dock_node.get("is_on")), "点按 E 不会瞬间修复")
+
+	# 站到节点旁按住 E：读条 → 受击打断 → 继续读条完成
+	var player_dock: Node = dock_level.player
+	dock_node.repair_time = 0.4
+	player_dock.global_position = dock_node.global_position + Vector3(0, 0.05, 1.5)
+	await _frames(2)
+	Input.action_press("interact")
+	dock_node._process(0.2)
+	_check(bool(dock_node.get("repairing")) and dock_node.repair_progress > 0.0 and dock_node.repair_progress < 1.0, "按住 E 时修复进度累积", "%.2f" % dock_node.repair_progress)
+	await _frames(2)
+	_check(_main.hud.obj_primary.text.contains("修复中"), "HUD 显示修复进度", _main.hud.obj_primary.text)
+	var progress_before_hit: float = dock_node.repair_progress
+	player_dock.invincible_timer = 0.0
+	player_dock.receive_attack(12.0, "physical")
+	await _frames(2)
+	_check(dock_node.repair_progress < progress_before_hit and bool(dock_node.is_interrupted()), "受击打断读条并损失进度", "%.2f -> %.2f" % [progress_before_hit, dock_node.repair_progress])
+	_check(_main.hud.obj_primary.text.contains("中断"), "HUD 提示修复中断", _main.hud.obj_primary.text)
+	dock_node._interrupt_timer = 0.0
+	dock_node._process(0.5)
+	Input.action_release("interact")
 	await _frames(4)
-	_check(GameState.is_node_restarted("dock") and GameState.is_region_cleared("dock"), "重启能源节点 → 三项满足 → 码头净化")
-	_check(_main.hud.obj_node.text.begins_with("√") and _main.hud.obj_ready.visible, "目标面板实时打勾并提示前往区域门", _main.hud.obj_node.text)
+	_check(bool(dock_node.get("is_on")) and GameState.is_node_restarted("dock") and GameState.is_region_cleared("dock"), "读条完成 → 码头净化")
+	_check(_main.hud.obj_primary.text.begins_with("√") and _main.hud.obj_ready.visible, "主目标完成后打勾并提示区域门开启", _main.hud.obj_primary.text)
 	var solar_gate: Node = null
 	for g in get_tree().get_nodes_in_group("gates"):
 		if String(g.get("target_region")) == "solar_array":
 			solar_gate = g
 	await _frames(4)
-	_check(solar_gate != null and bool(solar_gate.get("opened")), "码头净化后区域门开启")
+	_check(solar_gate != null and bool(solar_gate.get("opened")), "码头修复完成后区域门开启")
 	if solar_gate != null:
 		_check(solar_gate.get_node_or_null("EnergyField") != null, "区域门有能量场节点（EnergyField）")
 		_check(solar_gate.get("_mat") is ShaderMaterial, "区域门能量场用着色器材质（扫描光带）")
@@ -878,20 +930,20 @@ func _test_integration() -> void:
 	GameState.equipment_changed.emit(GameState.equipped)
 	GameState.stats_changed.emit()
 
-	print("\n== 集成：光伏阵列 / Hitbox / 区域净化 ==")
+	print("\n== 集成：光伏阵列 / Hitbox / 只修复即可通关 ==")
 	await _main.go_to_region("solar_array", "start")
 	await _frames(6)
 	var level: Node = _main.current_level
 	player = level.player
 	_check(AudioManager.current_scene_id == "combat", "光伏阵列进入战斗音效场景（combat）", AudioManager.current_scene_id)
-	# 任务链顺序：未轮到的地标不可越序交互
+	# 任务链顺序（可选任务）：未轮到的地标不可越序交互
 	if level.mission_sites.size() >= 2:
 		var first_site: Node = level.mission_sites[0]
 		var later_site: Node = level.mission_sites[1]
 		var fsid := String(first_site.get("site_id"))
 		var lsid := String(later_site.get("site_id"))
 		_check(level.mission_system.active_id() == fsid, "进入光伏阵列时当前任务为第一处地标", level.mission_system.active_id())
-		_check(String(later_site.get_prompt()).contains("先完成当前任务"), "未轮到的地标提示先完成当前任务")
+		_check(String(later_site.get_prompt()).contains("先完成"), "未轮到的地标提示先完成当前任务")
 		later_site.interact(player)
 		_check(not GameState.is_site_done(lsid), "越序交互无效（后续地标保持未完成）")
 		_check(String(first_site.get_prompt()).begins_with("按 E"), "当前任务地标显示按 E 提示")
@@ -901,6 +953,9 @@ func _test_integration() -> void:
 	_complete_sites(level)
 	var enemies: Array = get_tree().get_nodes_in_group("enemies")
 	_check(enemies.size() == 3, "光伏阵列生成 3 只漏电巡检无人机", str(enemies.size()))
+	for e in enemies:
+		if is_instance_valid(e):
+			e.set_physics_process(false)
 
 	# Hitbox 命中
 	var drone: Node = enemies[0]
@@ -920,25 +975,71 @@ func _test_integration() -> void:
 	_check(_sfx_count("blade_swing") >= 1, "普攻挥击播放 blade_swing", str(_sfx_count("blade_swing")))
 	_check(_sfx_count("hit_metal") >= 1, "命中无人机播放 hit_metal", str(_sfx_count("hit_metal")))
 
-	# 击杀全部 → 只满足条件 2，还不能通行
+	var alive_before: int = level._alive_enemy_count()
+	_check(alive_before >= 2, "修复前仍有怪物存活", str(alive_before))
+
+	# 只修复、不全清：读条期间刷增援、近身怪物拖慢读条
+	var solar_node: Node = level.power_node
+	solar_node.repair_time = 0.5
+	level._reinforce_interval = 0.2
+	level._wave_timer = 0.0
+	player.global_position = solar_node.global_position + Vector3(0, 0.05, 1.5)
+	await _frames(2)
+	Input.action_press("interact")
+	solar_node._process(0.05)
+	_check(bool(solar_node.get("repairing")), "光伏阵列按住 E 进入修复读条")
+	var total_before_wave: int = level.enemy_total
+	level._physics_process(0.25)
+	var wave_spawned: int = level.enemy_total - total_before_wave
+	_check(wave_spawned >= 1, "修复读条期间刷出增援", str(wave_spawned))
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if is_instance_valid(e) and not e.get("dead"):
-			e.take_damage(99999)
-	await _frames(6)
-	_check(not GameState.is_region_cleared("solar_array"), "只击败全部怪物仍不能通行（还差节点与装备）")
+		if is_instance_valid(e):
+			e.set_physics_process(false)
+	level._reinforce_interval = 100.0
+	level._wave_timer = 100.0
+
+	# 节点附近有存活怪物 → 读条被拖慢；移远解除
+	var near_enemy: Node3D = null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e) and not bool(e.get("dead")):
+			near_enemy = e
+			break
+	_check(near_enemy != null, "修复中仍有存活怪物用于干扰测试")
+	if near_enemy != null:
+		near_enemy.global_position = solar_node.global_position + Vector3(0, 0.05, 2.0)
+		solar_node._process(0.01)
+		_check(int(solar_node.get("interference_count")) >= 1 and float(solar_node.get("speed_scale")) < 1.0, "节点附近有怪物时修复读条被拖慢", "count=%d scale=%.2f" % [int(solar_node.get("interference_count")), float(solar_node.get("speed_scale"))])
+		await _frames(2)
+		_check(_main.hud.obj_threat.text.contains("拖慢"), "HUD 威胁行提示近身拖慢读条", _main.hud.obj_threat.text)
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e):
+			e.set_physics_process(false)
+			e.global_position = Vector3(-60.0, 0.05, 60.0)
+	solar_node._process(0.01)
+	_check(int(solar_node.get("interference_count")) == 0 and _approx(float(solar_node.get("speed_scale")), 1.0), "怪物远离节点后干扰解除")
+	await _frames(2)
+	_check(_main.hud.obj_optional.visible and _main.hud.obj_optional.text.begins_with("可选："), "可选任务行显示当前任务", _main.hud.obj_optional.text)
+	_check(_main.hud.obj_equip.visible and _main.hud.obj_equip.text.contains("0/1"), "装备回收 0/1 实时显示", _main.hud.obj_equip.text)
+	solar_node._process(0.6)
+	Input.action_release("interact")
+	await _frames(4)
+	_check(GameState.is_region_cleared("solar_array"), "只修复能源节点 → 光伏阵列区通关")
+	var solar_cleared_alive: int = level._alive_enemy_count()
+	_check(solar_cleared_alive > 0, "通关时仍有怪物存活", str(solar_cleared_alive))
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e):
+			e.set_physics_process(false)
+	_check(AudioManager.current_scene_id == "explore", "区域清除后切回探索氛围（explore）", AudioManager.current_scene_id)
 	var wind_gate: Node = null
 	for g in get_tree().get_nodes_in_group("gates"):
 		if String(g.get("target_region")) == "wind_slope":
 			wind_gate = g
 	await _frames(4)
-	_check(wind_gate != null and not bool(wind_gate.get("opened")), "条件未齐时区域门保持关闭")
-	_check(_main.hud.obj_enemies.text.begins_with("√") and _main.hud.obj_node.text.begins_with("×"), "目标面板：怪物 √ / 节点 ×", _main.hud.obj_enemies.text + " | " + _main.hud.obj_node.text)
-	# 条件 1：重启能源节点
-	level.power_node.interact(player)
-	await _frames(4)
-	_check(GameState.is_node_restarted("solar_array") and not GameState.is_region_cleared("solar_array"), "重启能源节点后仍差装备，区域未净化")
-	_check(_main.hud.obj_node.text.begins_with("√") and _main.hud.obj_pickups.text.begins_with("×"), "目标面板：节点 √ / 装备 ×", _main.hud.obj_node.text + " | " + _main.hud.obj_pickups.text)
-	# 条件 3：拾取所有装备（支线·维修通道的绝缘护甲）
+	_check(wind_gate != null and bool(wind_gate.get("opened")), "修复完成后区域门开启")
+	_check(_main.hud.obj_primary.text.begins_with("√") and _main.hud.obj_ready.visible, "HUD 主目标打勾并提示区域门开启", _main.hud.obj_primary.text)
+	_check(_main.hud.obj_equip.text.contains("0/1"), "未拾取的装备不阻挡通关", _main.hud.obj_equip.text)
+
+	# 可选回收：装备不负责净化区域
 	var armor_pickup: Node = null
 	for c in level.get_children():
 		if c is EquipmentPickup and String(c.get("item_id")) == "insulated_armor":
@@ -949,11 +1050,8 @@ func _test_integration() -> void:
 		armor_pickup.interact(player)
 	await _frames(6)
 	_check(_sfx_count("powerup") == 1, "拾取装备播放 powerup", str(_sfx_count("powerup")))
-	_check(GameState.is_region_cleared("solar_array"), "三项齐备 → 光伏阵列区净化")
-	_check(AudioManager.current_scene_id == "explore", "区域净化后切回探索氛围（explore）", AudioManager.current_scene_id)
-	_check(_main.hud.obj_pickups.text.begins_with("√") and _main.hud.obj_ready.visible, "目标面板：装备 √ 且提示前往区域门", _main.hud.obj_pickups.text)
-	await _frames(4)
-	_check(wind_gate != null and bool(wind_gate.get("opened")), "三项齐备后区域门自动开启")
+	_check(GameState.equipped.has("insulated_armor"), "拾取可选装备并装备绝缘护甲")
+	_check(_main.hud.obj_equip.text.contains("1/1"), "装备回收进度实时更新", _main.hud.obj_equip.text)
 	_check(_points_clear(level).is_empty(), "光伏阵列玩法点位均不在障碍盒内", str(_points_clear(level)))
 	_check(int(level.collider_stats.get("obstacles", 0)) == 69 and int(level.collider_stats.get("shore", 0)) == 113, "光伏阵列障碍 69 / 岸线 113", str(level.collider_stats))
 
@@ -1005,6 +1103,27 @@ func _test_integration() -> void:
 	_check(_approx(GameState.hp, GameState.stat_max_hp), "复活后生命回满", "%s / %s" % [GameState.hp, GameState.stat_max_hp])
 	_check(get_tree().get_nodes_in_group("enemies").size() == 3, "当前区域怪物重置")
 
+	# 只清怪不修复：不通关（修复才是主目标）
+	var wind_level: Node = _main.current_level
+	player = wind_level.player
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e):
+			e.set_physics_process(false)
+			e.take_damage(99999)
+	await _frames(6)
+	_check(wind_level.enemy_dead >= wind_level.enemy_total and wind_level.enemy_total == 3, "风电坡地 3 只浮游体全部击败")
+	_check(not GameState.is_region_cleared("wind_slope"), "只击败怪物不修复 → 区域未净化")
+	var storage_gate: Node = null
+	for g in get_tree().get_nodes_in_group("gates"):
+		if String(g.get("target_region")) == "storage_core":
+			storage_gate = g
+	await _frames(4)
+	_check(storage_gate != null and not bool(storage_gate.get("opened")), "未修复时区域门关闭")
+	_check(_main.hud.obj_primary.text.begins_with("×"), "HUD 主目标仍未完成", _main.hud.obj_primary.text)
+	await _repair_node(wind_level.power_node, player, 0.3)
+	_check(GameState.is_region_cleared("wind_slope") and storage_gate != null and bool(storage_gate.get("opened")), "修复能源节点 → 区域门开启")
+	_check(_main.hud.obj_primary.text.begins_with("√") and _main.hud.obj_ready.visible, "HUD 主目标完成", _main.hud.obj_primary.text)
+
 	# 信标传送回码头，属性装备不丢
 	_main._on_beacon_chosen("dock")
 	await _frames(12)
@@ -1033,6 +1152,7 @@ func _test_integration() -> void:
 	print("\n== 集成：岛心 Boss / 三节点破盾（T4） ==")
 	await _main.go_to_region("nest", "start")
 	await _frames(6)
+	_check(String(_main.current_level.get("primary_type")) == "boss" and String(_main.current_level.get("primary_text")).contains("母巢"), "岛心主目标为平息污染母巢", String(_main.current_level.get("primary_text")))
 	_complete_sites(_main.current_level)
 	_check(AudioManager.current_scene_id == "boss", "岛心进入 Boss 音效场景（boss）", AudioManager.current_scene_id)
 	var boss: Node = null

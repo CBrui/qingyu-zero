@@ -1,12 +1,10 @@
 extends Node3D
 class_name LevelBase
-## 关卡基类（技术文档 2.7）：搭环境、按 data/regions.json 生成怪物与道具、
-## 区域净化判定、区域门 / 信标 / 终端 / 能源节点。子类只写 _build_layout() 与配色。
+## 关卡基类（技术文档 2.7）：搭环境、按 data/missions.json 生成点位、任务链与区域门。
 ##
-## 进入下一关（区域门开启）的条件，三项全部满足才净化本区：
-##   1. 重启能源节点（PowerNode，按 E）
-##   2. 击败所有怪物
-##   3. 拾取所有装备（EquipmentPickup）
+## 主目标（完成即净化本区并开启区域门）：
+##   · 普通区：按住 E 读条修复能源节点；怪物阻挠读条，任务链其余步骤为可选目标
+##   · Boss 区：平息污染母巢
 
 ## 场地半宽（米）：2026-12-25 比例修正后全岛整体放大 3 倍（原 ±24m → ±72m），
 ## 建筑（仓库 ~6.3m、储能主厂房 ~8.9m、母巢 ~17.8m）与 1.9m 机甲的尺寸比例恢复正常。
@@ -40,10 +38,23 @@ var map_detail_stats: Dictionary = {}
 var boss_defeated: bool = false
 var _enemy_scene_cache: Dictionary = {}
 
+# ---------- 主目标 / 增援 / 撤离 ----------
+var primary_type: String = "repair"  # repair（修复能源节点）| boss（平息污染母巢）
+var primary_text: String = "修复能源节点"
+var primary_done: bool = false
+var extraction_started: bool = false
+var _reinforce_id: String = ""
+var _reinforce_interval: float = 5.5
+var _reinforce_count: int = 2
+var _swarm_max_alive: int = 8
+var _extraction_count: int = 4
+var _wave_timer: float = 0.0
+
 
 func _ready() -> void:
 	region = GameState.regions_db.get(region_id, {})
 	cleared = GameState.is_region_cleared(region_id)
+	primary_done = cleared
 	_build_environment()
 	_build_island_terrain()
 	_build_island_collision()
@@ -51,6 +62,15 @@ func _ready() -> void:
 	mission_system = MissionSystem.new()
 	mission_system.setup(region_id)
 	_apply_mission_layout()
+	primary_type = "repair" if needs_node else "boss"
+	primary_text = String(region.get("primary", "修复能源节点" if needs_node else "平息污染母巢"))
+	boss_defeated = cleared and primary_type == "boss"
+	var swarm: Dictionary = GameState.mission_cfg().get("swarm", {})
+	_reinforce_id = String(region.get("reinforce", ""))
+	_reinforce_interval = float(region.get("reinforce_interval", swarm.get("interval", 5.5)))
+	_reinforce_count = int(region.get("reinforce_count", swarm.get("count", 2)))
+	_swarm_max_alive = int(swarm.get("max_alive", 8))
+	_extraction_count = int(swarm.get("extraction_count", 4))
 	_build_layout()
 	_build_map_details()
 	_spawn_player()
@@ -739,10 +759,12 @@ func add_beacon(rid: String, pos: Vector3, checkpoint: bool = false) -> void:
 
 func add_power_node(pos: Vector3) -> void:
 	var node: PowerNode = preload("res://scenes/props/PowerNode.tscn").instantiate()
-	node.setup(region_id)
+	node.setup(region_id, float(region.get("repair_time", 0.0)))
 	node.position = pos
 	add_child(node)
 	node.restarted.connect(_on_node_restarted)
+	node.repair_started.connect(_on_repair_started)
+	node.repair_interrupted.connect(_on_repair_interrupted)
 	power_node = node
 
 
@@ -765,13 +787,31 @@ func _on_pickup_taken(_item_id: String) -> void:
 
 
 func _on_node_restarted(_node: Node) -> void:
+	primary_done = true
 	_check_ready()
 
 
+func _on_repair_started(_node: Node) -> void:
+	if _wave_timer <= 0.0:
+		_wave_timer = _reinforce_interval
+
+
+func _on_repair_interrupted(_node: Node, _reason: String) -> void:
+	pass
+
+
+func is_primary_done() -> bool:
+	## 主目标：修复能源节点（Boss 区为平息污染母巢）
+	if cleared or primary_done:
+		return true
+	if needs_node:
+		return GameState.is_node_restarted(region_id)
+	return boss_defeated
+
+
 func is_advance_ready() -> bool:
-	## 进入下一关 = 本区任务链全部完成（含原三条件：重启能源节点 / 击败所有怪物 / 拾取所有装备，
-	## 以及按整岛地图分配的巡检-剧情地标）。任务链见 data/missions.json。
-	return mission_system != null and mission_system.is_all_done()
+	## 通行只看主目标；任务链其余步骤（地标 / 清怪 / 回收装备）为可选目标
+	return is_primary_done()
 
 
 func _check_ready() -> void:
@@ -781,23 +821,65 @@ func _check_ready() -> void:
 
 
 func get_objectives() -> Dictionary:
-	## 给 HUD 左侧「区域目标」面板实时显示：动态任务清单 + 三条件汇总
+	## 给 HUD 左侧「任务目标」面板：主目标 / 可选任务 / 装备回收 / 威胁
 	var ppos: Array = []
 	if player != null and is_instance_valid(player):
 		ppos = [player.global_position.x, player.global_position.z]
+	var progress: float = 0.0
+	var repairing: bool = false
+	var interrupted: bool = false
+	var interference: int = 0
+	var speed_scale: float = 1.0
+	if power_node != null and is_instance_valid(power_node):
+		progress = power_node.repair_progress
+		repairing = power_node.is_repairing()
+		interrupted = power_node.is_interrupted()
+		interference = power_node.get_interference_count()
+		speed_scale = power_node.get_speed_scale()
+	elif not needs_node:
+		progress = 1.0 if is_primary_done() else 0.0
+	var optional_active: Dictionary = {}
+	var optional_done: int = 0
+	var optional_total_steps: int = 0
+	if mission_system != null:
+		for m in mission_system.entries():
+			var mtype: String = String(m.get("type", ""))
+			if mtype == "restart" or mtype == "boss":
+				continue
+			optional_total_steps += 1
+			if bool(m.get("done", false)):
+				optional_done += 1
+			elif bool(m.get("active", false)) and optional_active.is_empty():
+				optional_active = m
 	return {
 		"region": region_id,
 		"region_name": GameState.region_name(region_id),
 		"title": mission_system.title if mission_system != null else "",
 		"missions": mission_system.entries() if mission_system != null else [],
 		"player_pos": ppos,
-		"needs_node": needs_node,
-		"node_done": (not needs_node) or GameState.is_node_restarted(region_id),
-		"enemies_done": enemy_dead,
+		"primary_type": primary_type,
+		"primary_text": primary_text,
+		"primary_done": is_primary_done(),
+		"repair_progress": progress,
+		"repairing": repairing,
+		"interrupted": interrupted,
+		"interference_count": interference,
+		"repair_speed_scale": speed_scale,
+		"optional_active": optional_active,
+		"optional_steps_done": optional_done,
+		"optional_steps_total": optional_total_steps,
+		"optional_done": pickups_taken,
+		"optional_total": pickups_total,
+		"enemies_alive": maxi(0, enemy_total - enemy_dead),
 		"enemies_total": enemy_total,
+		"enemies_dead": enemy_dead,
+		"enemies_done": enemy_dead,
 		"pickups_done": pickups_taken,
 		"pickups_total": pickups_total,
-		"ready": is_advance_ready(),
+		"needs_node": needs_node,
+		"node_done": (not needs_node) or GameState.is_node_restarted(region_id),
+		"ready": is_primary_done(),
+		"cleared": cleared,
 	}
 
 
@@ -891,30 +973,104 @@ func _spawn_enemies() -> void:
 		enemy_dead = enemy_total
 		return
 	for s in enemy_spawns:
-		var packed := _enemy_scene(String(s.id))
-		if packed == null:
+		_spawn_enemy_at(String(s.id), s.pos)
+
+
+func _spawn_enemy_at(id: String, pos: Vector3) -> EnemyBase:
+	var packed := _enemy_scene(id)
+	if packed == null:
+		return null
+	var e: EnemyBase = packed.instantiate()
+	e.setup(id, region_id)
+	e.position = pos
+	add_child(e)
+	e.died.connect(_on_enemy_died)
+	return e
+
+
+func _physics_process(delta: float) -> void:
+	## 修复读条期间：按区域配置周期性刷出增援，拖慢/打断修复
+	if cleared or _reinforce_id == "":
+		return
+	if power_node == null or not is_instance_valid(power_node) or not power_node.is_repairing():
+		return
+	_wave_timer -= delta
+	if _wave_timer <= 0.0:
+		_wave_timer = _reinforce_interval
+		_spawn_wave(_reinforce_count)
+
+
+func _spawn_wave(count: int) -> int:
+	if _reinforce_id == "" or count <= 0:
+		return 0
+	var room: int = maxi(0, _swarm_max_alive - _alive_enemy_count())
+	var n: int = mini(count, room)
+	for i in n:
+		var e := _spawn_enemy_at(_reinforce_id, _random_spawn_pos())
+		if e != null:
+			enemy_total += 1
+	return n
+
+
+func _alive_enemy_count() -> int:
+	var n: int = 0
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e) and not bool(e.get("dead")):
+			n += 1
+	return n
+
+
+func _random_spawn_pos() -> Vector3:
+	var center := Vector3.ZERO
+	if power_node != null and is_instance_valid(power_node):
+		center = power_node.global_position
+	elif player != null and is_instance_valid(player):
+		center = player.global_position
+	for _attempt in 20:
+		var ang: float = GameState.rng.randf_range(0.0, TAU)
+		var rad: float = GameState.rng.randf_range(12.0, 20.0)
+		var p := center + Vector3(cos(ang) * rad, 0.05, sin(ang) * rad)
+		if absf(p.x) > ARENA - 3.0 or absf(p.z) > ARENA - 3.0:
 			continue
-		var e: EnemyBase = packed.instantiate()
-		e.setup(String(s.id), region_id)
-		e.position = s.pos
-		add_child(e)
-		e.died.connect(_on_enemy_died)
+		if player != null and is_instance_valid(player) and p.distance_to(player.global_position) < 8.0:
+			continue
+		return p
+	return Vector3(clampf(center.x + 12.0, -ARENA + 3.0, ARENA - 3.0), 0.05,
+		clampf(center.z, -ARENA + 3.0, ARENA - 3.0))
 
 
 func _on_enemy_died(e: Node) -> void:
 	enemy_dead += 1
 	if String(e.get("enemy_id")) == "nest_boss":
 		boss_defeated = true
+		primary_done = true
 	_check_ready()
 	if String(e.get("enemy_id")) == "nest_boss":
 		_on_boss_defeated()
+
+
+func _start_extraction_surge() -> void:
+	## 主目标完成后：撤离警报波
+	if extraction_started or primary_type == "boss" or _reinforce_id == "" or _extraction_count <= 0:
+		return
+	extraction_started = true
+	_spawn_wave(_extraction_count)
 
 
 func _clear_region() -> void:
 	if cleared:
 		return
 	cleared = true
+	primary_done = true
 	GameState.clear_region(region_id)
-	GameState.toast("「%s」已净化 · 区域门开启" % GameState.region_name(region_id))
+	GameState.repair_active = false
+	if mission_system != null:
+		_sync_missions()
+	if primary_type == "boss":
+		GameState.toast("「%s」已平息" % GameState.region_name(region_id))
+	else:
+		GameState.toast("「%s」已修复 · 区域门开启" % GameState.region_name(region_id))
 	if player != null and is_instance_valid(player):
-		FloatingText.spawn(self, player.global_position + Vector3(0, 2.6, 0), "区域净化完成", Color(0.45, 0.95, 1.0), 44)
+		var done_text: String = "污染母巢已平息" if primary_type == "boss" else "主目标完成"
+		FloatingText.spawn(self, player.global_position + Vector3(0, 2.6, 0), done_text, Color(0.45, 0.95, 1.0), 44)
+	_start_extraction_surge()

@@ -130,7 +130,20 @@ def check_level_up(data: dict) -> None:
     for k in ("max_hp", "attack", "defense", "speed"):
         if k not in data.get("per_level", {}):
             err(f"level_up.json per_level 缺少：{k}")
-    ok("level_up.json 字段检查完成")
+    mission = data.get("mission", {})
+    if not isinstance(mission, dict):
+        err("level_up.json mission 必须是对象")
+    else:
+        repair = mission.get("repair", {})
+        swarm = mission.get("swarm", {})
+        for k in ("channel_time", "range", "damage_progress_loss", "interrupt_lockout", "decay_rate",
+                  "interference_radius", "interference_per_enemy", "interference_cap"):
+            if not isinstance(repair.get(k), (int, float)):
+                err(f"level_up.json mission.repair.{k} 必须是数字")
+        for k in ("interval", "count", "max_alive", "extraction_count"):
+            if not isinstance(swarm.get(k), (int, float)):
+                err(f"level_up.json mission.swarm.{k} 必须是数字")
+    ok("level_up.json 字段检查完成（含 mission 修复 / 增援 / 干扰参数）")
 
 
 def check_regions(data: dict, enemy_ids: set[str], equip_ids: set[str]) -> None:
@@ -151,6 +164,13 @@ def check_regions(data: dict, enemy_ids: set[str], equip_ids: set[str]) -> None:
             err(f"regions.json {rid} 是主区域但没有 scene")
         if r.get("type") == "branch" and r.get("branch_of") not in ids:
             err(f"regions.json {rid} 的 branch_of 无效：{r.get('branch_of')}")
+        if r.get("type") in ("main", "boss"):
+            if not r.get("primary"):
+                err(f"regions.json {rid} 缺少主目标 primary")
+            if r.get("energy_node") and not isinstance(r.get("repair_time"), (int, float)):
+                err(f"regions.json {rid} 是修复区但缺少数字 repair_time")
+        if r.get("reinforce") and r.get("reinforce") not in enemy_ids:
+            err(f"regions.json {rid} 的增援 reinforce 引用了不存在的敌人：{r.get('reinforce')}")
         for m in r.get("monsters", []):
             if m.get("enemy") not in enemy_ids:
                 err(f"regions.json {rid} 引用了不存在的敌人：{m.get('enemy')}")

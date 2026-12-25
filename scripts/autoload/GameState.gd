@@ -12,6 +12,7 @@ signal equipment_changed(equipped_ids: Array)
 signal weapon_changed(weapon_id: String)
 signal region_cleared(region_id: String)
 signal player_died
+signal player_hit(amount: float)
 signal toast_requested(text: String)
 
 const ENEMIES_PATH := "res://data/enemies.json"
@@ -58,6 +59,8 @@ var prompt_text: String = ""
 var spawn_hint: String = "start"
 var skill_cd_remaining: float = 0.0
 var skill_cd_total: float = 0.0
+## 当前是否有能源节点正在被修复：怪物会因此扩大索敌，主动阻挠读条
+var repair_active: bool = false
 
 # ---------- 派生属性（基础 + 装备） ----------
 var stat_max_hp: float = 100.0
@@ -183,6 +186,7 @@ func reset_new_game() -> void:
 	spawn_hint = "start"
 	skill_cd_remaining = 0.0
 	skill_cd_total = 0.0
+	repair_active = false
 
 	var curve: Dictionary = level_cfg.get("curve", {})
 	exp_to_next = int(round(float(curve.get("base", 100.0)) * pow(float(curve.get("growth", 1.0)), float(level - 1))))
@@ -370,6 +374,7 @@ func damage_player(amount: int) -> void:
 		return
 	hp = max(0.0, hp - float(amount))
 	hp_changed.emit(hp, stat_max_hp)
+	player_hit.emit(float(amount))
 	if hp <= 0.0:
 		player_died.emit()
 
@@ -411,7 +416,7 @@ func is_region_cleared(region_id: String) -> bool:
 	return cleared_regions.has(region_id)
 
 
-# ---------- 能源节点（通行条件 1：重启能源节点） ----------
+# ---------- 能源节点（主目标：修复能源节点） ----------
 
 func restart_energy_node(region_id: String) -> void:
 	if region_id == "" or restarted_regions.has(region_id):
@@ -476,6 +481,7 @@ func save_checkpoint(region_id: String) -> void:
 func retry_from_checkpoint() -> void:
 	game_over = false
 	ui_blocked = false
+	repair_active = false
 	hp = stat_max_hp
 	energy = max_energy
 	_emit_all()
@@ -516,3 +522,7 @@ func toast(text: String) -> void:
 
 func combat_cfg() -> Dictionary:
 	return level_cfg.get("combat", {})
+
+
+func mission_cfg() -> Dictionary:
+	return level_cfg.get("mission", {})

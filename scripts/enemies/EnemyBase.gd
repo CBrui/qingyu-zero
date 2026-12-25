@@ -209,6 +209,11 @@ func refresh_player() -> void:
 		player = get_tree().get_first_node_in_group("player")
 
 
+func aggro_range(base_range: float) -> float:
+	## 玩家修复能源节点时，怪物扩大索敌主动阻挠
+	return base_range * (1.5 if GameState.repair_active else 1.0)
+
+
 func dist_to_player() -> float:
 	refresh_player()
 	if player == null:

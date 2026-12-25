@@ -107,12 +107,12 @@ func _refresh_visual() -> void:
 		_mat.set_shader_parameter("field_color", Vector3(COLOR_LOCKED.r, COLOR_LOCKED.g, COLOR_LOCKED.b))
 		_strip_mat.albedo_color = COLOR_LOCKED
 		_strip_mat.emission = COLOR_LOCKED
-		_label.text = "区域门 · 完成左侧「区域目标」后开启"
+		_label.text = "区域门 · 修复能源节点后开启"
 		_label.modulate = Color(1.0, 0.6, 0.5)
 
 
 func get_locked_hint() -> String:
-	return "区域门未解锁：重启能源节点 + 击败所有怪物 + 拾取所有装备"
+	return "区域门未开启：先修复能源节点"
 
 
 func _physics_process(delta: float) -> void:

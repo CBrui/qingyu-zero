@@ -80,7 +80,7 @@ LAYOUT = {
     "solar_array": {
         "title": "光伏阵列巡检",
         "beacon_entity": False, "beacon_checkpoint": False,
-        "brief": "沿西块 → 中部 → 东块依次校准三处汇流箱，清除漏电巡检无人机，回收绝缘护甲，重启光伏节点。",
+        "brief": "校准三处汇流箱，修复光伏能源节点；清怪与回收装备为可选目标。",
         "geom": "岛屿西南光伏地块（陆地 63×30m）：西块阵列、中部连廊、东块平台，其余为海",
         "spawn": [-4, -2],
         "beacon": [-10, -3],
@@ -103,7 +103,7 @@ LAYOUT = {
     "wind_slope": {
         "title": "风电坡地复核",
         "beacon_entity": True, "beacon_checkpoint": True,
-        "brief": "沿风机巡检线校准两台风机基座，清除污染浮游体，在观测台取回净化重锤，重启风电节点。",
+        "brief": "校准两台风机基座，修复风电能源节点；清怪与回收装备为可选目标。",
         "geom": "岛屿西北风电坡地（陆地 72×29m）：西段风机群、中段坡道、东端岬角",
         "spawn": [0, 2],
         "beacon": [-21, 3],
@@ -124,7 +124,7 @@ LAYOUT = {
     "storage_core": {
         "title": "储能站核心溯源",
         "beacon_entity": False, "beacon_checkpoint": False,
-        "brief": "读取「盖娅」运行日志，清除过载电容兽，校验储能舱并回收推进靴与过载电矛，最后重启核心节点。",
+        "brief": "读取「盖娅」日志，校验储能舱，修复核心能源节点；清怪与回收装备为可选目标。",
         "geom": "岛屿东北储能站区（陆地 69×65m）：北侧储能舱列阵、中央主厂房、南侧站前广场",
         "spawn": [8, 9],
         "beacon": [8, 9],
@@ -146,7 +146,7 @@ LAYOUT = {
     "nest": {
         "title": "岛心 · 归零",
         "beacon_entity": True, "beacon_checkpoint": False,
-        "brief": "在母巢外环登记信标，击破泄能节点护盾，击败污染母巢，改写「盖娅」的调度目标。",
+        "brief": "登记母巢外环锚点，击破泄能节点护盾，平息污染母巢。",
         "geom": "岛心中央地块（陆地 48×48m）：外环岩脊、中央母巢、南侧登陆口",
         "spawn": [4, 14],
         "beacon": [-2, 14],
@@ -200,8 +200,8 @@ for _L in LAYOUT.values():
 #   boss     —— 击败 Boss
 CHAINS = {
     "dock": [
-        {"id": "dock_briefing", "type": "story", "site": "dock_briefing", "label": "在码头调度塔读取任务简报"},
-        {"id": "node", "type": "restart", "label": "重启码头配电节点"},
+        {"id": "dock_briefing", "type": "story", "site": "dock_briefing", "label": "读取码头调度塔简报"},
+        {"id": "node", "type": "restart", "label": "修复码头能源节点"},
     ],
     "solar_array": [
         {"id": "pv_west", "type": "survey", "site": "pv_west", "label": "校准西侧汇流箱"},
@@ -209,25 +209,25 @@ CHAINS = {
         {"id": "pv_east", "type": "survey", "site": "pv_east", "label": "校准东块汇流箱"},
         {"id": "clear", "type": "clear", "label": "清除 3 只漏电巡检无人机"},
         {"id": "recover", "type": "recover", "label": "回收绝缘护甲（支线·维修通道）"},
-        {"id": "node", "type": "restart", "label": "重启光伏清洁能源节点"},
+        {"id": "node", "type": "restart", "label": "修复光伏能源节点"},
     ],
     "wind_slope": [
         {"id": "wt_north", "type": "survey", "site": "wt_north", "label": "校准北坡风机基座"},
         {"id": "wt_east", "type": "survey", "site": "wt_east", "label": "校准东端风机基座"},
         {"id": "clear", "type": "clear", "label": "清除 3 只污染浮游体"},
         {"id": "recover", "type": "recover", "label": "取回净化重锤（支线·净化观测台）"},
-        {"id": "node", "type": "restart", "label": "重启风电清洁能源节点"},
+        {"id": "node", "type": "restart", "label": "修复风电能源节点"},
     ],
     "storage_core": [
         {"id": "gaia_log", "type": "story", "site": "gaia_log", "label": "读取「盖娅」运行日志"},
         {"id": "clear", "type": "clear", "label": "清除 2 只过载电容兽"},
         {"id": "recover", "type": "recover", "label": "回收储能推进靴与过载电矛"},
         {"id": "ess_bay", "type": "survey", "site": "ess_bay", "label": "校验储能舱列阵"},
-        {"id": "node", "type": "restart", "label": "重启储能站核心节点"},
+        {"id": "node", "type": "restart", "label": "修复核心能源节点"},
     ],
     "nest": [
         {"id": "nest_ring", "type": "survey", "site": "nest_ring", "label": "标记母巢外环锚点"},
-        {"id": "boss", "type": "boss", "label": "击破护盾并击败污染母巢"},
+        {"id": "boss", "type": "boss", "label": "击破护盾并平息污染母巢"},
     ],
 }
 
