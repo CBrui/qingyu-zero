@@ -131,7 +131,7 @@ roles:
         milestone: M2
       - id: D4
         item: 关卡路线与验收点映射（五区 + 两条支线 → 最低完成线 9 步闭环）；整岛任务地图与顺序任务链（data/missions.json，20 步 / 9 处地标）
-        done_when: regions.json 与创意文档 3.2 表格逐行对得上；任务点位经 tools/mission_map.py --check 校核可达且不压建筑
+        done_when: regions.json 与创意文档 3.2 表格逐行对得上；任务点位经 tools/level_map.py --check 校核可达且不压建筑
         milestone: M1
       - id: D5
         item: 数值验证表（穿绝缘护甲前后同怪承伤对比、破盾前后对 Boss 伤害对比）
@@ -314,20 +314,12 @@ configs:
     when: 关卡结构或编成调整（改完跑校验）
   - path: data/missions.json
     owner: design
-    purpose: 整岛任务地图：地标 / 玩法点位（整岛+局部坐标）/ 五区顺序任务链；关卡点位由它驱动
-    when: 重新分配任务地点或改任务顺序（改完跑 tools/mission_map.py --check 与 validate_config.py）
-  - path: tools/mission_map.py
+    purpose: 四关任务地图：地标 / 玩法点位（[x, y, z]，y = 地形高度）/ 四关顺序任务链；关卡点位由它驱动
+    when: 重新分配任务地点或改任务顺序（改完跑 tools/level_map.py --check 与 validate_config.py）
+  - path: tools/level_map.py
     owner: lead
-    purpose: 整岛坐标换算 / 1m 陆地栅格 / 0.5m BFS 可达性校核 / 生成 missions.json
-    when: 岛屿切区或地形碰撞数据更新后重跑
-  - path: tools/island_assets.py
-    owner: lead
-    purpose: 与故事背景冲突的素材名单（3d66 素材包串入的军机），切区与清理共用
-    when: 换岛模型或发现新串入素材时更新
-  - path: tools/island_cleanup.py
-    owner: lead
-    purpose: 就地清理 region GLB 军机、以 git 基准生成 cleanup_report.json（替换装饰坐标源）
-    when: 名单更新后跑；--check 体检、--report-from-git 重建报告
+    purpose: 关卡 GLB → 地形高度 / 建筑障碍格 / 1m 可行走格（最大连通块）/ 地图底图 / 点位校验
+    when: 换关卡 GLB、移动建筑或调整点位后重跑（--grids / --check / --maps）
   - path: project.godot
     owner: lead
     purpose: 工程配置、输入映射、Autoload 注册

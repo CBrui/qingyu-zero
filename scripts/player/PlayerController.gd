@@ -101,7 +101,7 @@ func _ready() -> void:
 
 	camera = Camera3D.new()
 	camera.fov = 55.0
-	camera.far = 360.0  # 场地放大到 ±72m（全岛 549×398m），远景不再被裁切
+	camera.far = 360.0  # 关卡 96×96m + 远景山（350m）/ 海面（420m），远景不被裁切
 	camera.current = true
 	add_child(camera)
 	camera.top_level = true

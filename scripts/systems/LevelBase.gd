@@ -6,12 +6,23 @@ class_name LevelBase
 ##   · 普通区：按住 E 读条修复能源节点；怪物阻挠读条，任务链其余步骤为可选目标
 ##   · Boss 区：平息污染母巢
 
-## 场地半宽（米）：2026-12-25 比例修正后全岛整体放大 3 倍（原 ±24m → ±72m），
-## 建筑（仓库 ~6.3m、储能主厂房 ~8.9m、母巢 ~17.8m）与 1.9m 机甲的尺寸比例恢复正常。
-const ARENA := 72.0
-## 地图细节（导向光带 / 岸线灯 / 运维艇 / 风机剪影 / 检修平台）相对基准版本的放大倍数，
-## 与地形 / 建筑同比例放大，避免装饰物在放大的岛上看成「玩具」。
-const WORLD_K := 3.0
+## 场地半宽（米）：新关卡是 96×96m 的独立小岛场景（assets/models/levels/level_s*.glb），
+## 可玩区域为中心平地（地形高度约 0–3.5m，四周是 12–19m 山脊），围墙放在 ±30m。
+const ARENA := 30.0
+## 关卡 GLB（96×96m 完整场景：Terrain / DistantRim / SeaSurface / Rotor_* / Static_* 建筑）
+const LEVEL_DIR := "res://assets/models/levels/"
+const LEVEL_GLB := {
+	"dock": "level_s1_dock.glb",
+	"solar_array": "level_s2_solar.glb",
+	"wind_slope": "level_s3_energy.glb",
+	"nest": "level_s4_core.glb",
+}
+## 1m 可行走格 / 建筑障碍格（tools/level_map.py 从 GLB 生成）
+const LEVEL_GRID_FILE := "res://assets/models/levels/level_grid.json"
+## GLB 自带 SeaSurface 在 y=0，与中心平地（地形高度 0）共面；运行时下移露出地面
+const SEA_DROP := -0.35
+## 建筑碰撞：这些 Static_* 是纯装饰 / 低矮 / 水面，不生成 trimesh 碰撞
+const NO_COLLISION_PREFIX := ["Static_rock", "Static_foliage", "Static_cloud", "Static_bay", "Static_road", "Static_line", "Static_curb", "Static_bark"]
 
 var region_id: String = ""
 var region: Dictionary = {}
@@ -25,8 +36,8 @@ var pickups_taken: int = 0
 var power_node: PowerNode = null
 var needs_node: bool = true
 var cleared: bool = false
-var island_terrain: Node3D = null
-var island_collision: StaticBody3D = null
+var island_terrain: Node3D = null      # 关卡 GLB 实例（名字沿用旧字段，语义 = 关卡模型）
+var island_collision: Node3D = null    # 碰撞容器（trimesh 碰撞体挂在各 MeshInstance 下）
 var collider_stats: Dictionary = {}
 var sea: MeshInstance3D = null
 var ground_body: StaticBody3D = null
@@ -37,6 +48,7 @@ var map_details: Node3D = null
 var map_detail_stats: Dictionary = {}
 var boss_defeated: bool = false
 var _enemy_scene_cache: Dictionary = {}
+var _rotors: Array = []                # [{node, axis, speed}] 风机 / 雷达 / 母巢环旋转装饰
 
 # ---------- 主目标 / 增援 / 撤离 ----------
 var primary_type: String = "repair"  # repair（修复能源节点）| boss（平息污染母巢）
@@ -56,9 +68,8 @@ func _ready() -> void:
 	cleared = GameState.is_region_cleared(region_id)
 	primary_done = cleared
 	_build_environment()
-	_build_island_terrain()
-	_build_island_collision()
-	# 任务地点 / 怪物 / 装备 / 门统一由 data/missions.json（整岛地图）驱动
+	_build_level_model()
+	# 任务地点 / 怪物 / 装备 / 门统一由 data/missions.json（新四关）驱动
 	mission_system = MissionSystem.new()
 	mission_system.setup(region_id)
 	_apply_mission_layout()
@@ -135,81 +146,41 @@ func _build_environment() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.62, 0.76, 0.86)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.26
 	env.fog_enabled = true
 	env.fog_light_color = horizon
-	env.fog_density = 0.0013  # 场地放大 3 倍后按同样通透度下调（0.004 / 3）
+	env.fog_density = 0.0018  # 96×96m 小岛场景：薄雾把远山 / 远景收进画面层次
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 0.86
 	# 泛光：发光道具 / 能量场 / 信标有柔光（SSAO 实测会把天空整体提亮、冲淡区域配色，不启用）
 	env.glow_enabled = true
-	env.glow_intensity = 0.35
+	env.glow_intensity = 0.15
 	env.glow_strength = 0.9
 	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 1.1
+	env.glow_hdr_threshold = 1.45
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52.0, -35.0, 0.0)
-	sun.light_energy = 1.15
+	sun.light_energy = 0.9
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 220.0  # 场地放大到 ±72m 后阴影仍覆盖视野
+	sun.directional_shadow_max_distance = 120.0  # 96×96m 小岛：阴影覆盖整片可玩区与山脊
 	add_child(sun)
 
-	# 地面碰撞（看不见的平地：玩家 / 敌人行走面，地形与海面只做视觉）
-	var ground := StaticBody3D.new()
-	ground.name = "Ground"
-	ground.collision_layer = 1
-	ground.collision_mask = 0
-	var cs := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(ARENA * 2.0, 1.0, ARENA * 2.0)
-	cs.shape = box
-	cs.position = Vector3(0, -0.5, 0)
-	ground.add_child(cs)
-	# 没有地形模型时（兜底）才画一块平地
-	if not ResourceLoader.exists(_terrain_path()):
-		var mi := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(ARENA * 2.0, 1.0, ARENA * 2.0)
-		mesh.material = make_material(_ground_color())
-		mi.mesh = mesh
-		mi.position = Vector3(0, -0.85, 0)
-		ground.add_child(mi)
-	add_child(ground)
-	ground_body = ground
-
-	# 海面（动态海水着色器）
-	_build_sea()
-
-	# 四周围墙（看不见，兜底用：地形边缘还有岸线围墙，见 _build_island_collision）
-	_add_wall(Vector3(ARENA * 2.0, 6.0, 1.0), Vector3(0, 3.0, -ARENA))
-	_add_wall(Vector3(ARENA * 2.0, 6.0, 1.0), Vector3(0, 3.0, ARENA))
-	_add_wall(Vector3(1.0, 6.0, ARENA * 2.0), Vector3(-ARENA, 3.0, 0))
-	_add_wall(Vector3(1.0, 6.0, ARENA * 2.0), Vector3(ARENA, 3.0, 0))
+	# 四周围墙（看不见的兜底墙；地形山脊与建筑碰撞由 _build_level_model 生成）
+	_add_wall(Vector3(ARENA * 2.0, 8.0, 1.0), Vector3(0, 4.0, -ARENA))
+	_add_wall(Vector3(ARENA * 2.0, 8.0, 1.0), Vector3(0, 4.0, ARENA))
+	_add_wall(Vector3(1.0, 8.0, ARENA * 2.0), Vector3(-ARENA, 4.0, 0))
+	_add_wall(Vector3(1.0, 8.0, ARENA * 2.0), Vector3(ARENA, 4.0, 0))
 
 
 # =====================================================================
-# 海面
+# 海水材质（替换 GLB 自带 SeaSurface 的纯色海面）
 # =====================================================================
 
-const SEA_Y := -0.32
-const SEA_SIZE := 900.0
 const SEA_SHADER := "res://assets/shaders/water.gdshader"
-
-
-func _build_sea() -> void:
-	var water := MeshInstance3D.new()
-	water.name = "Sea"
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(SEA_SIZE, SEA_SIZE)
-	water.mesh = plane
-	water.material_override = make_sea_material()
-	water.position = Vector3(0, SEA_Y, 0)
-	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(water)
-	sea = water
 
 
 func make_sea_material() -> ShaderMaterial:
@@ -227,168 +198,165 @@ func make_sea_material() -> ShaderMaterial:
 
 
 # =====================================================================
-# 大地图地形（整座岛按地形切成 5 个区域，见 tools/slice_island.py）
+# 关卡模型（96×96m 小岛 GLB：地形 / 远景 / 海面 / 风机 / 建筑）
 # =====================================================================
 
-const ISLAND_TERRAIN_DIR := "res://assets/models/island/regions/"
-const ISLAND_TERRAIN_META := "res://assets/models/island/regions/regions_meta.json"
-
-# 各区地形高度微调（米）：地形按 regions_meta.json 的 ground_y 把陆地面贴到 y=0，
-# 这里只做个别区域的毫米级微调（防止与碰撞平面/地面共面闪烁），一般保持 0。
-const TERRAIN_Y_TWEAK := {
-	"dock": 0.0,
-	"solar_array": 0.0,
-	"wind_slope": 0.0,
-	"storage_core": 0.0,
-	"nest": 0.0,
-}
-
-static var _terrain_meta_cache: Dictionary = {}
+static var _walk_cache: Dictionary = {}
 
 
-func _terrain_meta(rid: String) -> Dictionary:
-	if _terrain_meta_cache.is_empty():
-		var f := FileAccess.open(ISLAND_TERRAIN_META, FileAccess.READ)
-		if f != null:
-			var parsed = JSON.parse_string(f.get_as_text())
-			if parsed is Dictionary:
-				_terrain_meta_cache = parsed.get("regions", {})
-	return _terrain_meta_cache.get(rid, {})
-
-
-func _terrain_path() -> String:
-	return "%s%s.glb" % [ISLAND_TERRAIN_DIR, region_id]
-
-
-func _build_island_terrain() -> void:
-	## 把本区对应的岛屿地形模型放进场景（元数据见 regions_meta.json，由 tools/island_meta.py 计算）：
-	##   · scale：全岛统一缩放（同一座岛同一比例，建筑与角色比例一致）；
-	##   · center_x / center_z：陆地包围盒中心 → 对到场地中央；
-	##   · ground_y：陆地面高度（模型单位）→ 贴到 y=0，与玩家的平地碰撞平面一致。
-	## 地形参与投影（建筑有阴影）；模型自带的平铺水面换成动态海水材质（storage_core 等）。
-	## 地形碰撞不在这里做，由 _build_island_collision() 读 colliders.json 生成。
-	var info := _terrain_meta(region_id)
-	var path := _terrain_path()
-	if info.is_empty() or not ResourceLoader.exists(path):
+func _build_level_model() -> void:
+	## 实例化本关 GLB（assets/models/levels/level_s*.glb）：
+	##   · Terrain → trimesh 地形碰撞（玩家 / 敌人在真实起伏地面上行走）；
+	##   · Static_* 建筑 → trimesh 碰撞（树 / 草 / 云 / 岩石 / 道路 / 路缘不生成，避免卡人）；
+	##   · SeaSurface → 动态海水材质并下移 SEA_DROP（GLB 自带海面在 y=0，与中心平地共面）；
+	##   · Rotor_* → 记录到 _rotors，_process 里绕自身轴旋转（风机 / 雷达 / 母巢环）。
+	var glb_name: String = String(LEVEL_GLB.get(region_id, ""))
+	if glb_name == "":
+		return
+	var path := LEVEL_DIR + glb_name
+	if not ResourceLoader.exists(path):
+		push_error("缺少关卡模型：" + path)
 		return
 	var packed := load(path) as PackedScene
 	if packed == null:
 		return
-	var terrain := packed.instantiate() as Node3D
-	terrain.name = "IslandTerrain"
-	var s: float = float(info.get("scale", 0.03))
-	terrain.scale = Vector3(s, s, s)
-	var ground_y: float = float(info.get("ground_y", info.get("y_median", 0.0)))
-	terrain.position = Vector3(
-		-float(info.get("center_x", 0.0)) * s,
-		-ground_y * s + float(TERRAIN_Y_TWEAK.get(region_id, 0.0)),
-		-float(info.get("center_z", 0.0)) * s
-	)
-	add_child(terrain)
-	island_terrain = terrain
-	# 地形投影开启（建筑 / 山体投下阴影）；自带的平铺水面换成动态海水材质
-	var water_names: Array = _collision_data(region_id).get("water_materials", [])
-	var sea_mat: Material = null
-	if not water_names.is_empty():
-		# 与海面共用同一个海水材质实例（_build_sea 先于本函数执行）
-		sea_mat = sea.material_override if sea != null else make_sea_material()
-	for mi in terrain.find_children("*", "MeshInstance3D", true, false):
-		var gmi := mi as GeometryInstance3D
-		gmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if sea_mat == null:
-			continue
-		var mesh := (mi as MeshInstance3D).mesh
+	var model := packed.instantiate() as Node3D
+	model.name = "LevelModel"
+	add_child(model)
+	island_terrain = model
+	var col_root := Node3D.new()
+	col_root.name = "IslandCollision"
+	add_child(col_root)
+	island_collision = col_root
+	var n_terrain := 0
+	var n_build := 0
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_i := mi as MeshInstance3D
+		var nm := String(mesh_i.name)
+		var mesh := mesh_i.mesh
 		if mesh == null:
 			continue
-		for si in mesh.get_surface_count():
-			var mat := mesh.surface_get_material(si)
-			if mat != null and water_names.has(mat.resource_name):
-				(mi as MeshInstance3D).set_surface_override_material(si, sea_mat)
+		if nm == "SeaSurface":
+			mesh_i.material_override = make_sea_material()
+			mesh_i.position.y = SEA_DROP
+			mesh_i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			sea = mesh_i
+			continue
+		if nm == "Static_cloud":
+			# 3d66 素材的白色云块（y 30–53m）会盖住小岛天空，隐藏
+			mesh_i.visible = false
+			continue
+		if nm == "DistantRim":
+			mesh_i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			continue
+		mesh_i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var want_col := false
+		if nm == "Terrain":
+			want_col = true
+			n_terrain += 1
+		elif nm.begins_with("Static_") and not _no_collision(nm):
+			want_col = true
+			n_build += 1
+		if want_col:
+			mesh_i.create_trimesh_collision()
+			var sb := mesh_i.get_child(mesh_i.get_child_count() - 1) as StaticBody3D
+			if sb != null:
+				sb.collision_layer = 1
+				sb.collision_mask = 0
+				sb.name = "Col_" + nm
+				mesh_i.remove_child(sb)
+				col_root.add_child(sb)
+	collider_stats = {"terrain": n_terrain, "buildings": n_build, "meshes": n_terrain + n_build}
+	# 风机 / 雷达 / 母巢环：收集可旋转部件
+	for c in model.get_children():
+		if c is Node3D and String(c.name).begins_with("Rotor_"):
+			_setup_rotor(c as Node3D)
 
 
-# =====================================================================
-# 地形碰撞（由 tools/island_collision.py 从区域 GLB 栅格化生成）
-# =====================================================================
-
-const ISLAND_COLLISION_FILE := "res://assets/models/island/regions/colliders.json"
-
-static var _collision_data_cache: Dictionary = {}
-static var _collision_meta_cache: Dictionary = {}
-static var _walk_cache: Dictionary = {}
+func _no_collision(nm: String) -> bool:
+	for p in NO_COLLISION_PREFIX:
+		if nm.begins_with(p):
+			return true
+	return false
 
 
-func _load_collision_file() -> void:
-	if not _collision_data_cache.is_empty():
+func _setup_rotor(rotor: Node3D) -> void:
+	## 解析 Rotor_<轴>_<速度×100>_<名字>（如 Rotor_z_075_DockWT：绕 Z 轴 0.75 rad/s）。
+	## 两类结构：
+	##   · 容器节点 + 若干 Part_* 子网格（风机 / 雷达）：绕节点原点旋转；
+	##   · 单个 MeshInstance3D（母巢环 / 观测台光环，顶点用绝对坐标）：包一层 pivot 绕网格中心转。
+	var parts := String(rotor.name).split("_")
+	if parts.size() < 3:
 		return
-	var f := FileAccess.open(ISLAND_COLLISION_FILE, FileAccess.READ)
-	if f == null:
+	var axis := Vector3.UP
+	if parts[1] == "z":
+		axis = Vector3.BACK
+	elif parts[1] == "y":
+		axis = Vector3.UP
+	else:
 		return
-	var parsed = JSON.parse_string(f.get_as_text())
-	if parsed is Dictionary:
-		_collision_data_cache = parsed.get("regions", {})
-		_collision_meta_cache = parsed.get("meta", {})
-
-
-func _collision_data(rid: String) -> Dictionary:
-	_load_collision_file()
-	return _collision_data_cache.get(rid, {})
-
-
-func _add_collision_box(body: StaticBody3D, pos: Vector3, size: Vector3) -> void:
-	var cs := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = size
-	cs.shape = box
-	cs.position = pos
-	body.add_child(cs)
-
-
-func _build_island_collision() -> void:
-	## 地形碰撞体积（世界坐标，地面 y=0）：
-	##   · obstacles —— 建筑 / 平台 / 太阳能板 / 岩石 / 陡坡：轴对齐盒，高度取该处最高点；
-	##   · shore     —— 陆地边缘一圈矮墙，挡住玩家 / 敌人走进海里。
-	## 碰撞层 1（世界），玩家 mask 1|4、敌人 mask 1|2|4 都会撞上。
-	var data := _collision_data(region_id)
-	if data.is_empty():
+	var speed: float = float(parts[2]) / 100.0
+	if rotor is MeshInstance3D:
+		var mi := rotor as MeshInstance3D
+		if mi.mesh == null:
+			return
+		var center: Vector3 = mi.mesh.get_aabb().get_center()
+		var parent := mi.get_parent()
+		if parent == null:
+			return
+		var pivot := Node3D.new()
+		pivot.name = "Pivot_" + String(mi.name)
+		parent.add_child(pivot)
+		pivot.position = mi.position + center
+		mi.position = -center
+		parent.remove_child(mi)
+		pivot.add_child(mi)
+		_rotors.append({"node": pivot, "axis": axis, "speed": speed})
 		return
-	var body := StaticBody3D.new()
-	body.name = "IslandCollision"
-	body.collision_layer = 1
-	body.collision_mask = 0
-	add_child(body)
-	island_collision = body
-	var n_obs := 0
-	for o in data.get("obstacles", []):
-		var h: float = float(o[4])
-		_add_collision_box(body, Vector3(float(o[0]), h * 0.5, float(o[1])), Vector3(float(o[2]), h, float(o[3])))
-		n_obs += 1
-	var shore_h: float = float(_collision_meta().get("shore_height", 3.0))
-	var n_shore := 0
-	for b in data.get("shore", []):
-		_add_collision_box(body, Vector3(float(b[0]), shore_h * 0.5, float(b[1])), Vector3(float(b[2]), shore_h, float(b[3])))
-		n_shore += 1
-	collider_stats = {"obstacles": n_obs, "shore": n_shore}
+	var center := Vector3.ZERO
+	var n := 0
+	for ch in rotor.get_children():
+		if ch is MeshInstance3D and (ch as MeshInstance3D).mesh != null:
+			center += (ch as MeshInstance3D).mesh.get_aabb().get_center()
+			n += 1
+	if n == 0:
+		return
+	center /= float(n)
+	if center.length() > 0.3:
+		# 部件顶点用绝对坐标（父节点无 translation）→ 把枢轴移到部件中心，初始画面不变
+		rotor.position += center
+		for ch in rotor.get_children():
+			if ch is Node3D:
+				(ch as Node3D).position -= center
+	_rotors.append({"node": rotor, "axis": axis, "speed": speed})
 
 
-func _collision_meta() -> Dictionary:
-	_load_collision_file()
-	return _collision_meta_cache
+func _process(delta: float) -> void:
+	for r in _rotors:
+		var nd := r.get("node") as Node3D
+		if nd == null or not is_instance_valid(nd):
+			continue
+		nd.rotate_object_local(r.get("axis", Vector3.UP), float(r.get("speed", 0.5)) * delta)
 
 
 func _walk_set(rid: String) -> Dictionary:
-	## 1m 可行走格集合（来自 colliders.json 的 walk，由 0.5m 陆地栅格汇总）。
+	## 1m 可行走格集合（来自 assets/models/levels/level_grid.json，由 tools/level_map.py 从 GLB 生成）。
 	if _walk_cache.has(rid):
 		return _walk_cache[rid]
 	var cells := {}
-	for c in _collision_data(rid).get("walk", []):
-		cells[Vector2i(int(c[0]), int(c[1]))] = true
+	var f := FileAccess.open(LEVEL_GRID_FILE, FileAccess.READ)
+	if f != null:
+		var parsed = JSON.parse_string(f.get_as_text())
+		if parsed is Dictionary:
+			for c in (parsed as Dictionary).get("levels", {}).get(rid, {}).get("walk", []):
+				cells[Vector2i(int(c[0]), int(c[1]))] = true
 	_walk_cache[rid] = cells
 	return cells
 
 
 func is_walkable(x: float, z: float) -> bool:
-	## 该点是否在陆地上（不在海里）。玩家 / 怪物的移动用它做兜底：岸线围墙是物理阻挡，
-	## 这里保证即使高速冲刺或缝隙穿过去，也不会出现「机甲在海面上行走」。
+	## 该点是否在可玩陆地上（不在海里 / 山坡 / 建筑障碍格）。玩家 / 怪物的移动用它做兜底：
+	## 即使高速冲刺或碰撞缝隙穿过去，也不会出现「机甲在海面上行走」。
 	var ws := _walk_set(region_id)
 	if ws.is_empty():
 		return true
@@ -490,72 +458,21 @@ func add_box_collider(parent: Node3D, size: Vector3, pos: Vector3, color: Color 
 # 地图细节（纯视觉，不参与碰撞）
 # =====================================================================
 
-const CLEANUP_REPORT_FILE := "res://assets/models/island/regions/cleanup_report.json"
-
-
 func _build_map_details() -> void:
-	## 让地图读起来像「零碳示范岛」而不是通用 3d66 素材包：
-	##   · 剔除军机后留下的空位 → 能源检修平台 / 储能柜（读 cleanup_report.json）；
-	##   · 出生点 → 首个任务地标：发光导向光带 + 地面导向箭头（创意文档 4.2「地图可读性」）；
-	##   · 岸线警示灯：未净化为污染橙、净化后为安全青（对应 4.1 二元色彩叙事）；
-	##   · 码头运维艇、光伏碎裂电弧、风电远景风机剪影（4.2 场景美术清单）。
-	## 全部是 MeshInstance3D 视觉节点，无碰撞体：地形碰撞只由 colliders.json 生成，
-	## 这样 tasks/mission_map.py --check 的 BFS 可达性校核不会被装饰改动破坏。
+	## 新关卡场景自带建筑 / 道路 / 风机 / 浮标 / 运维船，这里只补两样：
+	##   · 出生点 → 首个任务地标：贴地导向光带 + 地面「>」箭头（创意文档 4.2 地图可读性）；
+	##   · 统计可旋转部件（Rotor_* 风机 / 雷达 / 母巢环，见 _setup_rotor）。
+	## 全部是 MeshInstance3D 视觉节点，无碰撞体。
 	var root := Node3D.new()
 	root.name = "MapDetails"
 	add_child(root)
 	map_details = root
-	var stat := {"pads": 0, "guides": 0, "shore_lights": 0, "flavor": 0}
-	stat["pads"] = _build_replacement_props(root)
-	stat["guides"] = _build_guide_marks(root)
-	stat["shore_lights"] = _build_shore_lights(root)
-	stat["flavor"] = _build_region_flavor(root)
-	map_detail_stats = stat
+	map_detail_stats = {"guides": _build_guide_marks(root), "rotors": _rotors.size()}
 
 
 func _signal_color() -> Color:
 	## 污染区警示橙 / 净化区安全青（创意文档 4.1）
 	return Color(0.35, 0.82, 0.9) if cleared else Color(0.95, 0.42, 0.16)
-
-
-func _build_replacement_props(root: Node3D) -> int:
-	## 军机原位补能源检修设施：低矮基座 + 四角警示灯 + 检修柜 + 状态屏。
-	## 坐标来自 tools/island_cleanup.py 的 cleanup_report.json（关卡局部米制坐标）。
-	var f := FileAccess.open(CLEANUP_REPORT_FILE, FileAccess.READ)
-	if f == null:
-		return 0
-	var parsed = JSON.parse_string(f.get_as_text())
-	if not (parsed is Dictionary):
-		return 0
-	var info: Dictionary = (parsed as Dictionary).get("regions", {}).get(region_id, {})
-	var col := _signal_color()
-	var n := 0
-	for c in info.get("clusters", []):
-		var center: Array = c.get("center", [])
-		if center.size() < 2:
-			continue
-		var k := WORLD_K
-		var sz: Array = c.get("size_m", [2.0 * k, 2.0 * k])
-		var w: float = clampf(float(sz[0]), 1.4 * k, 4.2 * k)
-		var d: float = clampf(float(sz[1]), 1.4 * k, 4.2 * k)
-		var pad := Node3D.new()
-		pad.name = "ServicePad_%s_%d" % [String(c.get("kind", "jet")), n]
-		pad.position = Vector3(float(center[0]), 0.0, float(center[1]))
-		root.add_child(pad)
-		add_box_visual(pad, Vector3(w, 0.16 * k, d), Vector3(0, 0.08 * k, 0), Color(0.21, 0.26, 0.3))
-		add_box_visual(pad, Vector3(w * 0.84, 0.02 * k, d * 0.84), Vector3(0, 0.17 * k, 0), Color(0.3, 0.37, 0.41))
-		for sx in [-1.0, 1.0]:
-			for sz2 in [-1.0, 1.0]:
-				var px: float = sx * w * 0.43
-				var pz: float = sz2 * d * 0.43
-				add_cylinder_visual(pad, 0.055 * k, 0.32 * k, Vector3(px, 0.34 * k, pz), Color(0.2, 0.24, 0.28))
-				add_sphere_visual(pad, 0.08 * k, Vector3(px, 0.54 * k, pz), col, 1.7)
-		var bw: float = minf(w * 0.52, 1.15 * k)
-		add_box_visual(pad, Vector3(bw, 0.86 * k, 0.58 * k), Vector3(0, 0.61 * k, 0), Color(0.3, 0.36, 0.42))
-		add_box_visual(pad, Vector3(bw * 0.72, 0.38 * k, 0.04 * k), Vector3(0, 0.75 * k, 0.31 * k), col, 1.3)
-		add_box_visual(pad, Vector3(bw * 0.9, 0.04 * k, 0.66 * k), Vector3(0, 1.06 * k, 0), Color(0.16, 0.22, 0.26))
-		n += 1
-	return n
 
 
 func _guide_target() -> Vector3:
@@ -569,117 +486,46 @@ func _guide_target() -> Vector3:
 
 
 func _build_guide_marks(root: Node3D) -> int:
-	## 出生点 → 首个任务地标：贴地光带 + 地面「>」箭头（4.2 地图可读性）
+	## 出生点 → 首个任务地标：贴地光带 + 地面「>」箭头（1:1 人类尺度，4.2 地图可读性）
 	var from: Vector3 = spawn_points.get("start", Vector3.ZERO)
 	var target := _guide_target()
 	var delta := target - from
-	var k := WORLD_K
 	var dist: float = Vector2(delta.x, delta.z).length()
-	if dist < 2.0 * k:
+	if dist < 2.0:
 		return 0
 	var dir := Vector3(delta.x / dist, 0.0, delta.z / dist)
 	var yaw: float = atan2(dir.x, dir.z)
 	var col := Color(0.3, 0.85, 0.95) if cleared else Color(0.95, 0.68, 0.28)
-	var n: int = mini(int(dist / (1.0 * k)), 30)
+	var n: int = mini(int(dist / 1.4), 30)
 	for i in range(1, n + 1):
 		var p: Vector3 = from + dir * (float(i) * dist / float(n + 1))
-		add_box_visual(root, Vector3(0.2 * k, 0.05, 0.56 * k), Vector3(p.x, 0.045, p.z), col, 0.9, Vector3(0, yaw, 0))
-	var ap: Vector3 = from + dir * (1.5 * k)
-	add_box_visual(root, Vector3(0.09 * k, 0.05, 0.5 * k), Vector3(ap.x, 0.05, ap.z), col, 1.1, Vector3(0, yaw, 0))
+		add_box_visual(root, Vector3(0.26, 0.05, 0.72), Vector3(p.x, 0.06, p.z), col, 0.9, Vector3(0, yaw, 0))
+	var ap: Vector3 = from + dir * 1.6
+	add_box_visual(root, Vector3(0.12, 0.05, 0.62), Vector3(ap.x, 0.07, ap.z), col, 1.1, Vector3(0, yaw, 0))
 	var side := Vector3(dir.z, 0.0, -dir.x)
 	for s in [-1.0, 1.0]:
-		var q: Vector3 = ap - dir * (0.2 * k) + side * (s * 0.15 * k)
-		add_box_visual(root, Vector3(0.08 * k, 0.05, 0.34 * k), Vector3(q.x, 0.05, q.z), col, 1.1, Vector3(0, yaw + s * 0.75, 0))
+		var q: Vector3 = ap - dir * 0.26 + side * (s * 0.2)
+		add_box_visual(root, Vector3(0.1, 0.05, 0.42), Vector3(q.x, 0.07, q.z), col, 1.1, Vector3(0, yaw + s * 0.75, 0))
 	return n + 3
 
 
-func _build_shore_lights(root: Node3D) -> int:
-	## 沿 colliders.json 的岸线围墙每若干段放一盏警示灯（污染橙 / 净化青）
-	var shore: Array = _collision_data(region_id).get("shore", [])
-	if shore.is_empty():
-		return 0
-	var col := _signal_color()
-	var k := WORLD_K
-	var step: int = maxi(1, int(shore.size() / 8))
-	var n := 0
-	for i in range(0, shore.size(), step):
-		var b: Array = shore[i]
-		if b.size() < 4:
-			continue
-		var p := Vector3(float(b[0]), 0.0, float(b[1]))
-		if absf(p.x) > ARENA - 0.8 or absf(p.z) > ARENA - 0.8:
-			continue
-		add_cylinder_visual(root, 0.05 * k, 0.46 * k, Vector3(p.x, 0.23 * k, p.z), Color(0.2, 0.24, 0.28))
-		add_sphere_visual(root, 0.09 * k, Vector3(p.x, 0.52 * k, p.z), col, 1.9)
-		n += 1
-	return n
-
-
-func _build_region_flavor(root: Node3D) -> int:
-	## 4.2 场景美术清单里的地标细节（纯视觉）：运维艇 / 碎裂面板电弧 / 远景风机剪影
-	var n := 0
-	var k := WORLD_K
-	if region_id == "dock":
-		var shore: Array = _collision_data(region_id).get("shore", [])
-		var best: Array = []
-		for b in shore:
-			if b.size() >= 4 and (best.is_empty() or float(b[1]) > float(best[1])):
-				best = b
-		if not best.is_empty():
-			var boat := Node3D.new()
-			boat.name = "ServiceBoat"
-			boat.position = Vector3(float(best[0]), -0.02, float(best[1]) + 1.7 * k)
-			root.add_child(boat)
-			add_box_visual(boat, Vector3(2.7 * k, 0.5 * k, 1.1 * k), Vector3(0, 0, 0), Color(0.82, 0.88, 0.9))
-			add_box_visual(boat, Vector3(1.1 * k, 0.55 * k, 0.9 * k), Vector3(-0.35 * k, 0.45 * k, 0), Color(0.2, 0.3, 0.36))
-			add_box_visual(boat, Vector3(0.68 * k, 0.28 * k, 0.04 * k), Vector3(-0.35 * k, 0.5 * k, 0.46 * k), Color(0.4, 0.75, 0.85), 0.9)
-			add_cylinder_visual(boat, 0.04 * k, 1.1 * k, Vector3(0.95 * k, 0.6 * k, 0), Color(0.7, 0.75, 0.78))
-			add_sphere_visual(boat, 0.075 * k, Vector3(0.95 * k, 1.2 * k, 0), _signal_color(), 1.6)
-			n += 1
-	elif region_id == "solar_array":
-		# 碎裂光伏板渗出的不稳定电弧：贴着任务地标放，不凭空猜坐标（偏移 / 尺寸随场地放大）
-		for s in mission_layout.get("sites", []):
-			var p: Vector3 = _v3(s.get("pos", []))
-			var arc := Node3D.new()
-			arc.name = "BrokenPanelArc"
-			arc.position = p + Vector3(1.5 * k, 0.0, 1.2 * k)
-			root.add_child(arc)
-			add_box_visual(arc, Vector3(2.4 * k, 0.12 * k, 1.5 * k), Vector3(0, 0.72 * k, 0), Color(0.1, 0.2, 0.42), 0.2, Vector3(deg_to_rad(-26), 0, 0))
-			add_box_visual(arc, Vector3(0.05 * k, 0.6 * k, 0.05 * k), Vector3(0.3 * k, 1.05 * k, 0), Color(0.55, 0.85, 1.0), 2.2)
-			add_sphere_visual(arc, 0.12 * k, Vector3(0.3 * k, 1.36 * k, 0), Color(0.55, 0.85, 1.0), 2.0)
-			n += 1
-	elif region_id == "wind_slope":
-		# 远景风机剪影（纯视觉，不加碰撞，避免与 colliders.json 冲突；19m 级风机与场地同比例）
-		for sx in [-18.0 * k, 17.0 * k]:
-			var t := Node3D.new()
-			t.name = "TurbineSilhouette"
-			t.position = Vector3(sx, 0.0, -14.0 * k)
-			root.add_child(t)
-			add_cylinder_visual(t, 0.22 * k, 6.4 * k, Vector3(0, 3.2 * k, 0), Color(0.8, 0.86, 0.89))
-			add_sphere_visual(t, 0.34 * k, Vector3(0, 6.4 * k, 0), Color(0.3, 0.42, 0.48))
-			for i in 3:
-				var ang: float = TAU * float(i) / 3.0
-				add_box_visual(t, Vector3(0.24 * k, 2.6 * k, 0.06 * k),
-					Vector3(cos(ang) * 1.1 * k, 6.4 * k + sin(ang) * 1.1 * k, 0.25 * k),
-					Color(0.88, 0.93, 0.95), 0.0, Vector3(0, 0, ang - PI * 0.5))
-			n += 1
-	return n
-
-
 # =====================================================================
-# 任务地点（整张岛屿地图 → data/missions.json → 关卡局部坐标）
+# 任务地点（新四关 → data/missions.json → 关卡局部坐标）
 # =====================================================================
 
-func _v3(p: Variant, y: float = 0.0) -> Vector3:
-	## 数据里的 [x, z] → 关卡局部坐标（米）；数据的 island_pos 是同一张整岛图上的模型坐标
-	if p is Array and p.size() >= 2:
-		return Vector3(float(p[0]), y, float(p[1]))
+func _v3(p: Variant, y_offset: float = 0.0) -> Vector3:
+	## 数据里的点位坐标：新四关用 [x, y, z]（y = 地形高度，tools/level_map.py 采样写入），
+	## 也兼容旧的 [x, z]（y 取 y_offset）
+	if p is Array and p.size() >= 3:
+		return Vector3(float(p[0]), float(p[1]) + y_offset, float(p[2]))
+	if p is Array and p.size() == 2:
+		return Vector3(float(p[0]), y_offset, float(p[1]))
 	return Vector3.ZERO
 
 
 func _apply_mission_layout() -> void:
 	## 由 missions.json 生成全部玩法点位：出生 / 信标 / 怪物 / 装备 / 能源节点 / 门 / 任务地标。
-	## 关卡脚本不再硬编码坐标，改点位只需改策划数据（tools/mission_map.py --generate 可复核）。
+	## 关卡脚本不再硬编码坐标，改点位只需改策划数据（tools/level_map.py --check 可复核）。
 	mission_layout = GameState.mission_data(region_id)
 	if mission_layout.is_empty():
 		push_error("缺少任务布局：" + region_id)
@@ -1049,8 +895,8 @@ func _random_spawn_pos() -> Vector3:
 		center = player.global_position
 	for _attempt in 20:
 		var ang: float = GameState.rng.randf_range(0.0, TAU)
-		var rad: float = GameState.rng.randf_range(12.0, 20.0)
-		var p := center + Vector3(cos(ang) * rad, 0.05, sin(ang) * rad)
+		var rad: float = GameState.rng.randf_range(7.0, 13.0)
+		var p := center + Vector3(cos(ang) * rad, center.y + 0.05, sin(ang) * rad)
 		if absf(p.x) > ARENA - 3.0 or absf(p.z) > ARENA - 3.0:
 			continue
 		if player != null and is_instance_valid(player) and p.distance_to(player.global_position) < 8.0:

@@ -270,7 +270,7 @@ func _ready() -> void:
 		var ll := _make_label(String(item[0]), 14, item[1])
 		ll.custom_minimum_size = Vector2(250, 0)
 		legend.add_child(ll)
-	var ov_title := _make_label("整岛 5 区位置（高亮为本区）", 14, Color(0.6, 0.85, 0.95))
+	var ov_title := _make_label("四关位置（高亮为本关）", 14, Color(0.6, 0.85, 0.95))
 	sv.add_child(ov_title)
 	map_overview = TextureRect.new()
 	map_overview.custom_minimum_size = Vector2(420, 291)
@@ -420,7 +420,7 @@ func open_map() -> void:
 	map_canvas.level = lvl
 	var md: Dictionary = GameState.mission_data(rid)
 	map_title.text = "区域地图 · %s" % String(md.get("title", ""))
-	map_region.text = "「%s」　全场 ±72m（144×144m）" % GameState.region_name(rid)
+	map_region.text = "「%s」　全场 ±30m（60×60m）" % GameState.region_name(rid)
 	map_brief.text = String(md.get("brief", ""))
 	map_overview.texture = map_canvas.overview_texture
 	map_layer.visible = true

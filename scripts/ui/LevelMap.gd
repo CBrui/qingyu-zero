@@ -1,15 +1,15 @@
 extends Control
 class_name LevelMap
 ## 区域全局地图画布（HUD 按 M / Tab 打开）：
-##   · 底图：assets/ui/maps/<rid>.png（tools/gen_level_maps.py 由 land_grid.json + colliders.json 生成，
-##     覆盖整个场地 ±72m，海面 / 陆地 / 建筑障碍一目了然）；
+##   · 底图：assets/ui/maps/<rid>.png（tools/level_map.py 从关卡 GLB 生成，覆盖整个场地 ±30m，
+##     地形 / 建筑 / 道路 / 风机一目了然）；
 ##   · 上层：每帧用 _draw 画实时标记 —— 玩家（箭头为朝向）/ 任务目标 / 已完成地标 / 怪物 / Boss /
 ##     泄能节点 / 能源节点 / 装备 / 信标 / 区域门，以及指北针与比例尺。
 ## 方向约定与 HUD 方位提示一致：上 = 北（-Z），右 = 东（+X）。
 
 const MAP_DIR := "res://assets/ui/maps/"
 const FONT_PATH := "res://assets/ui/default_font.tres"
-const ARENA := 72.0
+const ARENA := 30.0
 
 const COL_PLAYER := Color(0.35, 0.95, 1.0)
 const COL_ACTIVE := Color(1.0, 0.84, 0.25)

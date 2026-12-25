@@ -1,8 +1,8 @@
 {
   "_meta": {
     "owner": "design",
-    "status": "draft-v0.1",
-    "source": "创意设计文档 3.2 / 技术实现文档 2.7 / 第三章",
+    "status": "v1.0-levels",
+    "source": "创意设计文档 3.2 / 技术实现文档 2.7 / 四个独立关卡场景（level_s1_dock / s2_solar / s3_energy / s4_core）",
     "note": "requires = 解锁前置（这些区域已净化后区域门才打开）；branch_of = 该支线挂在哪个区域下（不单独占场景文件，场景内岔路实现）；scene 为 null 表示并入父区域场景",
     "monster_note": "monsters[].enemy 引用 enemies.json 的 id，count 为本区数量",
     "mission_note": "primary = 本区主目标；repair_time = 按住 E 修复秒数；reinforce / reinforce_interval / reinforce_count = 修复期间的增援兵种与节奏",
@@ -13,7 +13,7 @@
       "id": "dock",
       "name": "码头登陆区",
       "type": "main",
-      "role": "入口 / 安全区",
+      "role": "入口 / 安全区（码头小岛）",
       "scene": "res://scenes/levels/Dock.tscn",
       "requires": [],
       "auto_clear": false,
@@ -24,16 +24,20 @@
       "checkpoint": false,
       "monsters": [],
       "pickups": [],
-      "story": ["intro_tutorial"],
+      "story": [
+        "intro_tutorial"
+      ],
       "acceptance": "入口 / 安全区；按住 E 读条修复能源节点后开启区域门"
     },
     {
       "id": "solar_array",
       "name": "光伏阵列区",
       "type": "main",
-      "role": "主路线 · 怪物区 1",
+      "role": "主路线 · 怪物区 1（光伏小岛）",
       "scene": "res://scenes/levels/SolarArray.tscn",
-      "requires": ["dock"],
+      "requires": [
+        "dock"
+      ],
       "auto_clear": false,
       "energy_node": true,
       "primary": "修复能源节点",
@@ -44,7 +48,10 @@
       "beacon": false,
       "checkpoint": false,
       "monsters": [
-        { "enemy": "drone", "count": 3 }
+        {
+          "enemy": "drone",
+          "count": 3
+        }
       ],
       "pickups": [],
       "story": [],
@@ -57,13 +64,18 @@
       "branch_of": "solar_array",
       "role": "支线",
       "scene": null,
-      "requires": ["dock"],
+      "requires": [
+        "dock"
+      ],
       "auto_clear": false,
       "beacon": false,
       "checkpoint": false,
       "monsters": [],
       "pickups": [
-        { "type": "equipment", "id": "insulated_armor" }
+        {
+          "type": "equipment",
+          "id": "insulated_armor"
+        }
       ],
       "story": [],
       "acceptance": "支线、可获取装备① 绝缘护甲"
@@ -72,9 +84,11 @@
       "id": "wind_slope",
       "name": "风电坡地",
       "type": "main",
-      "role": "主路线 · 怪物区 2",
+      "role": "主路线 · 怪物区 2（风电能源小岛）",
       "scene": "res://scenes/levels/WindSlope.tscn",
-      "requires": ["solar_array"],
+      "requires": [
+        "solar_array"
+      ],
       "auto_clear": false,
       "energy_node": true,
       "primary": "修复能源节点",
@@ -85,11 +99,14 @@
       "beacon": false,
       "checkpoint": false,
       "monsters": [
-        { "enemy": "wisp", "count": 3 }
+        {
+          "enemy": "wisp",
+          "count": 3
+        }
       ],
       "pickups": [],
       "story": [],
-      "acceptance": "第 2 种怪、镜头跟随；7 秒读条 + 浮游体增援；武器② 脉冲切割刃来源（怪② 掉落）"
+      "acceptance": "第 2 种怪；7 秒读条 + 浮游体增援；武器② 脉冲切割刃来源（怪② 掉落）"
     },
     {
       "id": "purification_deck",
@@ -98,62 +115,62 @@
       "branch_of": "wind_slope",
       "role": "支线 · 存档点",
       "scene": null,
-      "requires": ["solar_array"],
+      "requires": [
+        "solar_array"
+      ],
       "auto_clear": false,
       "beacon": true,
       "checkpoint": true,
       "heal_supply": true,
       "monsters": [],
       "pickups": [
-        { "type": "equipment", "id": "purify_hammer" }
+        {
+          "type": "equipment",
+          "id": "purify_hammer"
+        }
       ],
       "story": [],
       "acceptance": "关卡容错、失败 / 重试、武器④ 净化重锤"
     },
     {
-      "id": "storage_core",
-      "name": "储能站核心",
-      "type": "main",
-      "role": "主路线 · 怪物区 3",
-      "scene": "res://scenes/levels/StorageCore.tscn",
-      "requires": ["wind_slope"],
-      "auto_clear": false,
-      "energy_node": true,
-      "primary": "修复能源节点",
-      "repair_time": 8.0,
-      "reinforce": "drone",
-      "reinforce_interval": 5.0,
-      "reinforce_count": 2,
-      "beacon": false,
-      "checkpoint": false,
-      "monsters": [
-        { "enemy": "capacitor_beast", "count": 2 }
-      ],
-      "pickups": [
-        { "type": "equipment", "id": "storage_boots" },
-        { "type": "equipment", "id": "overload_spear" }
-      ],
-      "story": ["gaia_log_truth"],
-      "acceptance": "第 3 种怪；8 秒读条 + 双无人机增援；装备③ / 武器③ / 盖娅日志"
-    },
-    {
       "id": "nest",
       "name": "岛心·污染母巢",
       "type": "boss",
-      "role": "Boss 区",
+      "role": "最终关 · Boss 区（原储能站核心内容并入）",
       "scene": "res://scenes/levels/NestBoss.tscn",
-      "requires": ["storage_core"],
+      "requires": [
+        "wind_slope"
+      ],
       "auto_clear": false,
       "energy_node": false,
       "primary": "平息污染母巢",
       "beacon": true,
       "checkpoint": false,
       "monsters": [
-        { "enemy": "nest_boss", "count": 1 }
+        {
+          "enemy": "capacitor_beast",
+          "count": 2
+        },
+        {
+          "enemy": "nest_boss",
+          "count": 1
+        }
       ],
-      "pickups": [],
-      "story": ["ending_zero"],
-      "acceptance": "三节点破盾、平息污染母巢、通关结局与奖励"
+      "pickups": [
+        {
+          "type": "equipment",
+          "id": "storage_boots"
+        },
+        {
+          "type": "equipment",
+          "id": "overload_spear"
+        }
+      ],
+      "story": [
+        "gaia_log_truth",
+        "ending_zero"
+      ],
+      "acceptance": "第 3 种怪 + 盖娅日志 + 储能推进靴 / 高压电矛 + 三节点破盾、平息污染母巢、通关结局"
     }
   ]
 }

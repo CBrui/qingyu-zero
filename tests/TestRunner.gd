@@ -93,31 +93,14 @@ func _find_buttons(root_node: Node) -> Array:
 	return out
 
 
-func _rect_overlap(pos: Vector3, rects: Array, margin: float = 0.3) -> bool:
-	for r in rects:
-		var dx: float = max(abs(pos.x - r[0]) - r[2] * 0.5, 0.0)
-		var dz: float = max(abs(pos.z - r[1]) - r[3] * 0.5, 0.0)
-		if dx * dx + dz * dz < margin * margin:
-			return true
-	return false
-
-
-func _collision_rects(level: Node) -> Array:
-	var rects: Array = []
-	if level.island_collision == null:
-		return rects
-	for c in level.island_collision.get_children():
-		if c is CollisionShape3D and c.shape is BoxShape3D:
-			var cs := c as CollisionShape3D
-			var size: Vector3 = (cs.shape as BoxShape3D).size
-			rects.append([cs.position.x, cs.position.z, size.x, size.z])
-	return rects
-
-
 func _points_clear(level: Node) -> Array:
-	## 检查本关玩法点位（出生点 / 怪物 / 能源节点 / 交互物 / 装备 / 区域门）是否被地形障碍盒压住
+	## 检查本关玩法点位（出生点 / 怪物 / 能源节点 / 交互物 / 装备 / 区域门）是否压住建筑障碍格或超出场地
 	var conflicts: Array = []
-	var rects: Array = _collision_rects(level)
+	var rid := String(level.get("region_id"))
+	var grid: Dictionary = _json_file("res://assets/models/levels/level_grid.json").get("levels", {}).get(rid, {})
+	var blocked := {}
+	for c in grid.get("blocked", []):
+		blocked["%d,%d" % [int(c[0]), int(c[1])]] = true
 	var pts: Array = []
 	for k in level.spawn_points:
 		pts.append(["spawn:" + str(k), level.spawn_points[k]])
@@ -132,15 +115,17 @@ func _points_clear(level: Node) -> Array:
 		if c is EquipmentPickup:
 			pts.append(["pickup:" + String(c.get("item_id")), (c as Node3D).global_position])
 	for pt in pts:
-		if _rect_overlap(pt[1], rects):
-			conflicts.append("%s@(%.1f,%.1f)" % [pt[0], pt[1].x, pt[1].z])
-		elif abs(pt[1].x) > 69.9 or abs(pt[1].z) > 69.9:
-			# 场地边界墙在 ±72（内侧 71.5）：点位超出就变成走不到的「死点」
-			conflicts.append("out-of-arena %s@(%.1f,%.1f)" % [pt[0], pt[1].x, pt[1].z])
+		var p3: Vector3 = pt[1]
+		var cell := "%d,%d" % [int(floor(p3.x)), int(floor(p3.z))]
+		if blocked.has(cell):
+			conflicts.append("%s@(%.1f,%.1f)" % [pt[0], p3.x, p3.z])
+		elif abs(p3.x) > 29.5 or abs(p3.z) > 29.5:
+			# 场地边界墙在 ±30：点位超出就变成走不到的「死点」
+			conflicts.append("out-of-arena %s@(%.1f,%.1f)" % [pt[0], p3.x, p3.z])
 	for g in get_tree().get_nodes_in_group("gates"):
 		if level.is_ancestor_of(g):
 			var gp: Vector3 = (g as Node3D).global_position
-			if _rect_overlap(gp, rects, 0.0):
+			if blocked.has("%d,%d" % [int(floor(gp.x)), int(floor(gp.z))]):
 				conflicts.append("gate@(%.1f,%.1f)" % [gp.x, gp.z])
 	return conflicts
 
@@ -647,12 +632,12 @@ func _test_mission_flow_config() -> void:
 	_check(float(repair.get("damage_progress_loss", 0.0)) > 0.0 and float(repair.get("interrupt_lockout", -1.0)) >= 0.0 and float(repair.get("decay_rate", -1.0)) >= 0.0, "受击打断参数齐全（损失进度 / 锁定 / 衰减）")
 	_check(float(repair.get("interference_radius", 0.0)) > 0.0 and float(repair.get("interference_per_enemy", 0.0)) > 0.0 and float(repair.get("interference_cap", 0.0)) > 0.0, "近身干扰参数齐全（半径 / 每只减速 / 上限）")
 	_check(float(swarm.get("interval", 0.0)) > 0.0 and int(swarm.get("count", 0)) >= 1 and int(swarm.get("max_alive", 0)) >= 1 and int(swarm.get("extraction_count", 0)) >= 0, "增援波参数齐全（间隔 / 数量 / 上限 / 撤离波）")
-	for rid in ["dock", "solar_array", "wind_slope", "storage_core", "nest"]:
+	for rid in ["dock", "solar_array", "wind_slope", "nest"]:
 		var r: Dictionary = GameState.regions_db.get(rid, {})
 		_check(String(r.get("primary", "")) != "", "区域「%s」有主目标" % rid)
 		if rid != "nest":
 			_check(float(r.get("repair_time", 0.0)) > 0.0, "区域「%s」配置修复读条时长" % rid)
-		if rid in ["solar_array", "wind_slope", "storage_core"]:
+		if rid in ["solar_array", "wind_slope"]:
 			_check(String(r.get("reinforce", "")) != "", "区域「%s」配置修复增援" % rid)
 
 
@@ -667,26 +652,24 @@ func _json_file(path: String) -> Dictionary:
 
 
 func _test_missions() -> void:
-	print("\n== 整岛地图 · 任务地点与任务链（data/missions.json） ==")
+	print("\n== 新四关 · 任务地点与任务链（data/missions.json） ==")
 	var db: Dictionary = GameState.missions_db
-	_check(db.size() == 5, "整岛划分 5 个任务区", str(db.size()))
-	_check(_approx(float(GameState.island_info.get("scale", 0.0)), 0.28698), "全岛统一缩放 0.28698（整体放大 3 倍，同一张地图）")
-	var isize: Array = GameState.island_info.get("size_m", [])
-	_check(isize.size() == 2 and float(isize[0]) > 540.0 and float(isize[1]) > 390.0,
-		"整岛实际尺寸约 549×398m（人 / 仓库比例正常）", str(isize))
-	var land_grid := _json_file("res://assets/models/island/regions/land_grid.json")
-	var colliders := _json_file("res://assets/models/island/regions/colliders.json")
-	_check(land_grid.get("regions", {}).size() == 5 and colliders.get("regions", {}).size() == 5,
-		"陆地栅格与碰撞数据覆盖 5 区")
+	_check(db.size() == 4, "四个关卡：码头 / 光伏 / 风电 / 岛心", str(db.size()))
+	var grid := _json_file("res://assets/models/levels/level_grid.json")
+	_check(grid.get("levels", {}).size() == 4, "可行走栅格覆盖 4 关（tools/level_map.py 从 GLB 生成）", str(grid.get("levels", {}).size()))
 	var chain_total: int = 0
 	var site_total: int = 0
-	var coord_ok: bool = true
+	var y_ok: bool = true
 	var bound_ok: bool = true
-	var terrain_ok: bool = true
+	var walk_ok: bool = true
+	var block_ok: bool = true
 	var comp_ok: bool = true
+	var glb_ok: bool = true
 	var types: Dictionary = {}
-	for rid in db:
-		var R: Dictionary = db[rid]
+	for rid in ["dock", "solar_array", "wind_slope", "nest"]:
+		var R: Dictionary = db.get(rid, {})
+		if R.is_empty():
+			continue
 		var chain: Array = R.get("chain", [])
 		chain_total += chain.size()
 		for c in chain:
@@ -708,6 +691,16 @@ func _test_missions() -> void:
 				expect_pickups += br.get("pickups", []).size()
 		if R.get("pickups", []).size() != expect_pickups:
 			comp_ok = false
+		# 关卡模型 GLB 存在
+		var glb := "res://assets/models/levels/" + String(grid.get("levels", {}).get(rid, {}).get("glb", ""))
+		if not ResourceLoader.exists(glb):
+			glb_ok = false
+		var walk := {}
+		for c in grid.get("levels", {}).get(rid, {}).get("walk", []):
+			walk["%d,%d" % [int(c[0]), int(c[1])]] = true
+		var blocked := {}
+		for c in grid.get("levels", {}).get(rid, {}).get("blocked", []):
+			blocked["%d,%d" % [int(c[0]), int(c[1])]] = true
 		var pts: Array = []
 		for key in ["spawn", "beacon", "checkpoint", "power_node"]:
 			var p: Variant = R.get(key, null)
@@ -718,38 +711,34 @@ func _test_missions() -> void:
 				pts.append([e, false])
 		var gate: Variant = R.get("gate", null)
 		if gate is Dictionary:
-			pts.append([gate, true])  # 门在陆缘，只校核坐标 / 边界
-		var rects: Array = colliders.get("regions", {}).get(rid, {}).get("obstacles", [])
-		var cells: Dictionary = {}
-		for cell in land_grid.get("regions", {}).get(rid, []):
-			cells["%d,%d" % [int(cell[0]), int(cell[1])]] = true
+			pts.append([gate, true])
 		for pair in pts:
 			var p: Dictionary = pair[0]
 			var is_gate: bool = bool(pair[1])
 			var pos: Array = p.get("pos", [])
-			var ip: Array = p.get("island_pos", [])
-			if pos.size() < 2 or ip.size() < 2:
-				coord_ok = false
+			if pos.size() != 3:
+				y_ok = false
 				continue
-			var v: Vector3 = GameState.island_to_local(rid, ip)
-			if abs(v.x - float(pos[0])) > 0.1 or abs(v.z - float(pos[1])) > 0.1:
-				coord_ok = false
-			if abs(float(pos[0])) > 69.9 or abs(float(pos[1])) > 69.9:
+			var px: float = float(pos[0])
+			var pz: float = float(pos[2])
+			if abs(px) > 29.5 or abs(pz) > 29.5:
 				bound_ok = false
+			var cell := "%d,%d" % [int(floor(px)), int(floor(pz))]
+			if blocked.has(cell):
+				block_ok = false
 			if is_gate:
 				continue
-			if not cells.has("%d,%d" % [int(floor(float(pos[0]))), int(floor(float(pos[1])))]):
-				terrain_ok = false
-			for o in rects:
-				if abs(float(pos[0]) - float(o[0])) < float(o[2]) * 0.5 and abs(float(pos[1]) - float(o[1])) < float(o[3]) * 0.5:
-					terrain_ok = false
-	_check(chain_total >= 20 and site_total >= 9, "五区任务链 %d 步 / 任务地标 %d 处" % [chain_total, site_total],
+			if not walk.has(cell):
+				walk_ok = false
+	_check(chain_total >= 15 and site_total >= 7, "四关任务链 %d 步 / 任务地标 %d 处" % [chain_total, site_total],
 		"%d / %d" % [chain_total, site_total])
 	for t in ["survey", "story", "restart", "clear", "recover", "boss"]:
 		_check(types.has(t), "任务类型 %s 已被使用" % t)
-	_check(coord_ok, "全部点位的整岛坐标 ↔ 关卡局部坐标换算一致（误差 <0.1m）")
-	_check(bound_ok, "全部点位在 ±69.9 场地内（±72m 场地）")
-	_check(terrain_ok, "任务点位落在真实陆地栅格上且不压建筑 / 障碍盒")
+	_check(glb_ok, "四个关卡模型 GLB 齐全（assets/models/levels/）")
+	_check(y_ok, "点位坐标均为 [x, y, z]（y = 地形高度，tools/level_map.py 采样）")
+	_check(bound_ok, "全部点位在 ±29.5m 场地内（±30m 场地）")
+	_check(block_ok, "点位不压建筑障碍格")
+	_check(walk_ok, "点位落在可行走格（最大连通块，可从出生点到达）")
 	_check(comp_ok, "怪物数量 / 装备拾取与 data/regions.json 编成一致")
 	# 任务链顺序推进（计数型目标允许提前达成，轮到时自动结算）
 	var ms := MissionSystem.new()
@@ -1310,72 +1299,63 @@ func _test_integration() -> void:
 	_check(_approx(player.skill_radius, 4.6), "净化脉冲范围按人类尺度（4.6m）", str(player.skill_radius))
 	_check(_main.current_level.power_node != null and _approx(_main.current_level.power_node.radius, 2.9), "能源节点交互半径按人类尺度（2.9m）", str(_main.current_level.power_node.radius))
 
-	print("\n== 集成：地形碰撞（建筑 / 岸线）与场景细节 ==")
+	print("\n== 集成：关卡模型 / 地形碰撞 / 场景细节 ==")
 	var dock_lvl: Node = _main.current_level
-	_check(dock_lvl.island_collision != null and dock_lvl.island_collision.name == "IslandCollision", "码头生成地形碰撞体 IslandCollision")
-	var obs_n: int = int(dock_lvl.collider_stats.get("obstacles", 0))
-	var shore_n: int = int(dock_lvl.collider_stats.get("shore", 0))
-	_check(obs_n == 235 and shore_n == 612, "码头障碍 235 个 / 岸线 612 段（0.5m 栅格 + 外扩 0.25m + 1.0m 岸线墙 + 道具碰撞）", "%d / %d" % [obs_n, shore_n])
-	_check(dock_lvl.island_collision != null and dock_lvl.island_collision.get_child_count() == obs_n + shore_n, "碰撞体数量与数据一致", str(dock_lvl.island_collision.get_child_count()) if dock_lvl.island_collision != null else "none")
-	_check(dock_lvl.island_terrain != null, "码头加载了岛屿地形模型")
+	_check(dock_lvl.island_terrain != null and dock_lvl.island_terrain.name == "LevelModel", "码头加载关卡模型 LevelModel（level_s1_dock.glb）")
+	_check(dock_lvl.island_collision != null and dock_lvl.island_collision.name == "IslandCollision", "码头生成碰撞容器 IslandCollision")
+	var st: Dictionary = dock_lvl.collider_stats
+	_check(int(st.get("terrain", 0)) == 1 and int(st.get("buildings", 0)) == 9 and int(st.get("meshes", 0)) == 10,
+		"码头碰撞：地形 1 + 建筑 9 组 trimesh（共 10 个碰撞体）", str(st))
+	_check(dock_lvl.island_collision != null and dock_lvl.island_collision.get_child_count() == int(st.get("meshes", 0)),
+		"碰撞体数量与统计一致", str(dock_lvl.island_collision.get_child_count()) if dock_lvl.island_collision != null else "none")
 	_check(dock_lvl.sea != null and dock_lvl.sea.material_override is ShaderMaterial, "海面使用动态海水着色器（water.gdshader）")
+	_check(dock_lvl.sea != null and dock_lvl.sea.position.y < -0.2, "GLB 自带海面下移，露出中心平地（y≈0）", str(dock_lvl.sea.position.y) if dock_lvl.sea != null else "none")
 	var sky_ok: bool = false
 	for c in dock_lvl.get_children():
 		if c is WorldEnvironment and c.environment != null and c.environment.sky != null and c.environment.background_mode == Environment.BG_SKY:
 			sky_ok = true
 	_check(sky_ok, "环境使用程序化天空（按区域配色的天顶 / 地平线）")
-	_check(_points_clear(dock_lvl).is_empty(), "码头玩法点位均不在障碍盒内", str(_points_clear(dock_lvl)))
-	# ---- 地图细节：军机清掉后原位补能源检修设施 + 导向光带 / 箭头 / 岸线警示灯 ----
-	var report_f := FileAccess.open("res://assets/models/island/regions/cleanup_report.json", FileAccess.READ)
-	var report: Dictionary = {}
-	if report_f != null:
-		var rp = JSON.parse_string(report_f.get_as_text())
-		if rp is Dictionary:
-			report = rp
-	_check(not report.is_empty() and int(report.get("tris_removed_total", 0)) == 638175,
-		"清理报告累计剔除 638175 个军机三角形（喷气战斗机 / 运输机 / 直升机编队）", str(report.get("tris_removed_total", 0)))
-	_check(int(report.get("regions", {}).get("nest", {}).get("prims_removed", 0)) == 21,
-		"岛心 21 个军机材质部件已从地形 GLB 剔除")
-	_check(int(report.get("regions", {}).get("dock", {}).get("prims_removed", 0)) == 7,
-		"码头 7 个战斗机材质部件已从地形 GLB 剔除")
+	_check(_points_clear(dock_lvl).is_empty(), "码头玩法点位均不在建筑障碍格内", str(_points_clear(dock_lvl)))
+	# ---- 场景细节：导向光带 + 可旋转风机 ----
 	var md: Node = dock_lvl.get("map_details")
-	var st: Dictionary = dock_lvl.get("map_detail_stats")
+	var mst: Dictionary = dock_lvl.get("map_detail_stats")
 	_check(md != null and md.name == "MapDetails", "每关生成 MapDetails 地图细节容器")
-	_check(int(st.get("pads", 0)) == 1, "码头战斗机原位补 1 处能源检修平台", str(st))
-	_check(int(st.get("guides", 0)) >= 5, "出生点到首个任务地标有导向光带 + 地面箭头", str(st.get("guides", 0)))
-	_check(int(st.get("shore_lights", 0)) >= 3, "岸线按碰撞围墙布置警示灯", str(st.get("shore_lights", 0)))
-	_check(int(st.get("flavor", 0)) >= 1, "码头补上运维艇（4.2 场景美术）", str(st.get("flavor", 0)))
-	var pad: Node = md.find_child("ServicePad_jet_0", true, false) if md != null else null
-	_check(pad != null and _approx(pad.position.x, 0.86, 0.05) and _approx(pad.position.z, 6.67, 0.05),
-		"检修平台落在清理报告记录的军机原位坐标", str(pad.position) if pad != null else "none")
+	_check(int(mst.get("guides", 0)) >= 5, "出生点到首个任务地标有导向光带 + 地面箭头", str(mst.get("guides", 0)))
+	_check(int(mst.get("rotors", 0)) >= 1, "码头风机 DockWT 登记为可旋转部件", str(mst.get("rotors", 0)))
 	var detail_bodies: int = 0
 	if md != null:
 		for c in md.find_children("*", "StaticBody3D", true, false):
 			detail_bodies += 1
-	_check(md != null and detail_bodies == 0, "地图细节是纯视觉（无碰撞体，不破坏 BFS 可达性校核）", str(detail_bodies))
-	# 玩家向东撞码头调度大厅（障碍 x 18..31, z -9..8，放大 3 倍后的仓库建筑）→ 停在墙外
-	player.global_position = Vector3(15.0, 0.05, 0.0)
+	_check(md != null and detail_bodies == 0, "地图细节是纯视觉（无碰撞体）", str(detail_bodies))
+	var rotor: Node3D = null
+	if dock_lvl._rotors.size() > 0:
+		rotor = dock_lvl._rotors[0]["node"] as Node3D
+	var r0: Vector3 = rotor.rotation if rotor != null else Vector3.ZERO
+	await get_tree().create_timer(0.3).timeout
+	_check(rotor != null and rotor.rotation.distance_to(r0) > 0.01, "风机 Rotor 随帧旋转（装饰动画）", str(rotor.rotation - r0) if rotor != null else "none")
+	# 建筑碰撞：从道路中心向西打射线，应命中 Static_metal 的 trimesh（道路护栏）
+	var space: PhysicsDirectSpaceState3D = dock_lvl.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(Vector3(0, 0.8, 0), Vector3(-8, 0.8, 0), 1)
+	q.exclude = [player.get_rid()]
+	var hit: Dictionary = space.intersect_ray(q)
+	var hit_name := ""
+	if not hit.is_empty():
+		var hc: Variant = hit.get("collider")
+		if hc is Node:
+			hit_name = String((hc as Node).name)
+	_check(not hit.is_empty() and hit_name.begins_with("Col_Static_"),
+		"建筑 trimesh 碰撞生效（射线命中 Col_Static_*）", hit_name if hit_name != "" else "no hit")
+	# 玩家贴护栏：从道路中央向西走，被护栏挡在道路内（不会穿过）
+	player.global_position = Vector3(0.5, 0.05, 0.0)
 	player.velocity = Vector3.ZERO
 	await _physics_frames(3)
-	Input.action_press("move_right")
-	await _physics_frames(90)
-	Input.action_release("move_right")
+	Input.action_press("move_left")
+	await _physics_frames(50)
+	Input.action_release("move_left")
 	await _physics_frames(4)
-	_check(player.global_position.x > 17.3 and player.global_position.x < 17.8, "玩家被码头大厅（仓库）挡住，不能穿墙", "x=%.2f" % player.global_position.x)
-	# 贴墙时右臂工具斜持身前（待机 55°），刃尖留在墙面（x≈18.62）外，不戳进建筑
-	var tip_x: float = player.tip_node.global_position.x
-	_check(tip_x < 18.45, "贴墙时武器不戳进建筑（刃尖中心在墙面外，含半宽仍 < 18.62）", "tip_x=%.2f" % tip_x)
-	# 玩家向南走向海（陆地南缘 z≈26.6）→ 被岸线围墙挡住
-	player.global_position = Vector3(0, 0.05, 23.5)
-	player.velocity = Vector3.ZERO
-	await _physics_frames(3)
-	Input.action_press("move_back")
-	await _physics_frames(60)
-	Input.action_release("move_back")
-	await _physics_frames(4)
-	_check(player.global_position.z > 25.8 and player.global_position.z < 27.2, "玩家被岸线围墙挡住，不会走进海里", "z=%.2f" % player.global_position.z)
+	_check(player.global_position.x > -4.0, "玩家被道路护栏挡住（x > -4）", "x=%.2f" % player.global_position.x)
 	# 开阔地行走不受阻挡
-	player.global_position = Vector3(-2, 0.05, 0.0)
+	player.global_position = Vector3(8, 0.05, 12)
 	player.velocity = Vector3.ZERO
 	await _physics_frames(3)
 	var ox: float = player.global_position.x
@@ -1384,15 +1364,16 @@ func _test_integration() -> void:
 	Input.action_release("move_right")
 	await _physics_frames(3)
 	_check(player.global_position.x - ox > 2.0, "开阔地行走不受阻挡", "dx=%.2f" % (player.global_position.x - ox))
-	# 水域兜底：即使被瞬移到海面上（比如高速冲刺 / 缝隙挤出），下一物理帧也会被拉回最后一次安全落点，
-	# 并弹出「不能涉水」提示 + 水面涟漪，绝不出现机甲在海面上行走
-	_check(not dock_lvl.is_walkable(0.0, 45.0) and not dock_lvl.is_walkable(0.0, 26.0) and dock_lvl.is_walkable(0.0, 0.0) and dock_lvl.is_walkable(0.0, 25.0),
-		"码头 walk 可行走格：陆地 (0,0)/(0,25) 可走 / 海面 (0,26)/(0,45) 不可走")
+	# 水域兜底：即使被瞬移到海面 / 山外（is_walkable 为假），下一物理帧也会被拉回最后一次安全落点，
+	# 并弹出「不能涉水」提示，绝不出现机甲在海面上行走
+	_check(not dock_lvl.is_walkable(0.0, 45.0) and not dock_lvl.is_walkable(-2.0, -20.0) and dock_lvl.is_walkable(0.0, 0.0) and dock_lvl.is_walkable(8.0, 12.0),
+		"码头 walk 可行走格：陆地 (0,0)/(8,12) 可走 / 海面 (-2,-20) 与越界 (0,45) 不可走")
 	var toasts_before: int = _toasts.size()
+	player._water_tip_cd = 0.0
 	player.global_position = Vector3(0, 0.05, 45.0)
 	player.velocity = Vector3.ZERO
 	await _physics_frames(3)
-	_check(dock_lvl.is_walkable(player.global_position.x, player.global_position.z) and player.global_position.z < 27.5,
+	_check(dock_lvl.is_walkable(player.global_position.x, player.global_position.z) and absf(player.global_position.z) < 30.0,
 		"瞬移到海面会被拉回陆地（is_walkable 兜底），不会在水上行走", "pos=(%.2f, %.2f)" % [player.global_position.x, player.global_position.z])
 	_check(_toasts.size() > toasts_before and _toasts[_toasts.size() - 1].contains("不能涉水"),
 		"涉水时提示「机甲不能涉水通行」", str(_toasts[_toasts.size() - 1]) if not _toasts.is_empty() else "none")
@@ -1401,22 +1382,22 @@ func _test_integration() -> void:
 	var hud_m: Node = _main.hud
 	_check(hud_m.map_layer != null and not hud_m.map_layer.visible, "HUD 生成区域地图层（默认隐藏）")
 	var maps_ok := true
-	for rid in ["dock", "solar_array", "wind_slope", "storage_core", "nest"]:
+	for rid in ["dock", "solar_array", "wind_slope", "nest"]:
 		if not ResourceLoader.exists("res://assets/ui/maps/%s.png" % rid) or not ResourceLoader.exists("res://assets/ui/maps/overview_%s.png" % rid):
 			maps_ok = false
-	_check(maps_ok, "五关地图底图与整岛缩略图全部生成")
+	_check(maps_ok, "四关地图底图与总览缩略图全部生成")
 	var ev_m := InputEventKey.new()
 	ev_m.keycode = KEY_M
 	ev_m.pressed = true
 	hud_m._unhandled_input(ev_m)
 	await _frames(2)
 	_check(hud_m.is_map_open() and hud_m.map_layer.visible and GameState.ui_blocked, "按 M 打开地图：显示地图层并暂停游戏")
-	_check(hud_m.map_canvas.level == _main.current_level and hud_m.map_canvas.map_texture != null and hud_m.map_canvas.overview_texture != null, "地图加载本关底图与整岛缩略图")
+	_check(hud_m.map_canvas.level == _main.current_level and hud_m.map_canvas.map_texture != null and hud_m.map_canvas.overview_texture != null, "地图加载本关底图与四关总览缩略图")
 	_check(hud_m.map_title.text.contains("区域地图") and hud_m.map_region.text.contains("码头"), "地图标题显示当前区域", hud_m.map_title.text + " / " + hud_m.map_region.text)
 	_check(hud_m.map_goal.text.contains("当前目标") and hud_m.map_goal.text.contains("任务进度"), "地图侧栏显示当前目标与任务进度", hud_m.map_goal.text)
 	var mc: Vector2 = hud_m.map_canvas.world_to_map(0.0, 0.0)
 	_check(_approx(mc.x, 300.0, 0.5) and _approx(mc.y, 300.0, 0.5), "地图换算：场地中心 (0,0) 落在地图正中", str(mc))
-	var mc_n: Vector2 = hud_m.map_canvas.world_to_map(0.0, -72.0)
+	var mc_n: Vector2 = hud_m.map_canvas.world_to_map(0.0, -30.0)
 	_check(_approx(mc_n.y, 0.0, 0.5), "地图方向：上 = 北（-Z）", str(mc_n))
 	player.global_position = Vector3(6, 0.05, 12)
 	player.velocity = Vector3.ZERO
@@ -1651,7 +1632,7 @@ func _test_integration() -> void:
 	_check(GameState.equipped.has("insulated_armor"), "拾取可选装备并装备绝缘护甲")
 	_check(_main.hud.obj_equip.text.contains("1/1"), "装备回收进度实时更新", _main.hud.obj_equip.text)
 	_check(_points_clear(level).is_empty(), "光伏阵列玩法点位均不在障碍盒内", str(_points_clear(level)))
-	_check(int(level.collider_stats.get("obstacles", 0)) == 119 and int(level.collider_stats.get("shore", 0)) == 597, "光伏阵列障碍 119 / 岸线 597", str(level.collider_stats))
+	_check(int(level.collider_stats.get("terrain", 0)) == 1 and int(level.collider_stats.get("buildings", 0)) == 14, "光伏阵列碰撞：地形 1 + 建筑 14 组 trimesh", str(level.collider_stats))
 
 	# 能量芯片 → 恢复能量（无等级 / 经验系统）
 	GameState.energy = 10.0
@@ -1678,7 +1659,7 @@ func _test_integration() -> void:
 	await _frames(6)
 	_check(get_tree().get_nodes_in_group("enemies").size() == 3, "风电坡地生成 3 只污染浮游体", str(get_tree().get_nodes_in_group("enemies").size()))
 	_check(_points_clear(_main.current_level).is_empty(), "风电坡地玩法点位均不在障碍盒内", str(_points_clear(_main.current_level)))
-	_check(int(_main.current_level.collider_stats.get("obstacles", 0)) == 85 and int(_main.current_level.collider_stats.get("shore", 0)) == 436, "风电坡地障碍 85 / 岸线 436（含 2 处道具/塔筒碰撞）", str(_main.current_level.collider_stats))
+	_check(int(_main.current_level.collider_stats.get("terrain", 0)) == 1 and int(_main.current_level.collider_stats.get("buildings", 0)) == 10, "风电坡地碰撞：地形 1 + 建筑 10 组 trimesh", str(_main.current_level.collider_stats))
 	GameState.save_checkpoint("wind_slope")
 	player = _main.current_level.player
 	GameState.hp = 1.0
@@ -1707,7 +1688,7 @@ func _test_integration() -> void:
 	_check(not GameState.is_region_cleared("wind_slope"), "只击败怪物不修复 → 区域未净化")
 	var storage_gate: Node = null
 	for g in get_tree().get_nodes_in_group("gates"):
-		if String(g.get("target_region")) == "storage_core":
+		if String(g.get("target_region")) == "nest":
 			storage_gate = g
 	await _frames(4)
 	_check(storage_gate != null and not bool(storage_gate.get("opened")), "未修复时区域门关闭")
@@ -1722,25 +1703,6 @@ func _test_integration() -> void:
 	_check(String(_main.current_level.get("region_id")) == "dock", "信标传送回码头")
 	_check(GameState.equipped.has("insulated_armor") and _approx(GameState.stat_max_hp, 120.0), "传送后装备与属性不丢失")
 
-	print("\n== 集成：储能站核心（地形碰撞 / 模型水面材质替换） ==")
-	await _main.go_to_region("storage_core", "start")
-	await _frames(6)
-	var sc: Node = _main.current_level
-	_check(int(sc.collider_stats.get("obstacles", 0)) == 398 and int(sc.collider_stats.get("shore", 0)) == 528, "储能站核心障碍 398 / 岸线 528（剔除军机后重算 + 道具碰撞）", str(sc.collider_stats))
-	_check(sc.island_collision != null and sc.island_collision.get_child_count() == 926, "储能站核心碰撞体 926 个", str(sc.island_collision.get_child_count()) if sc.island_collision != null else "none")
-	_check(_points_clear(sc).is_empty(), "储能站核心玩法点位均不在障碍盒内", str(_points_clear(sc)))
-	var sc_sea_mat: Material = sc.sea.material_override
-	var overridden: int = 0
-	for mi in sc.island_terrain.find_children("*", "MeshInstance3D", true, false):
-		var mesh: Mesh = (mi as MeshInstance3D).mesh
-		if mesh == null:
-			continue
-		for si in mesh.get_surface_count():
-			var om: Material = (mi as MeshInstance3D).get_surface_override_material(si)
-			if om != null and om == sc_sea_mat:
-				overridden += 1
-	_check(overridden >= 1, "模型自带的平铺水面换成动态海水材质", str(overridden))
-
 	print("\n== 集成：岛心 Boss / 三节点破盾（T4） ==")
 	await _main.go_to_region("nest", "start")
 	await _frames(6)
@@ -1753,9 +1715,9 @@ func _test_integration() -> void:
 			boss = e
 	_check(boss != null, "岛心生成 Boss 污染母巢")
 	_check(_points_clear(_main.current_level).is_empty(), "岛心玩法点位均不在障碍盒内", str(_points_clear(_main.current_level)))
-	_check(int(_main.current_level.collider_stats.get("obstacles", 0)) == 246 and int(_main.current_level.collider_stats.get("shore", 0)) == 828, "岛心障碍 246 / 岸线 828（剔除运输机后重算 + 道具碰撞）", str(_main.current_level.collider_stats))
+	_check(int(_main.current_level.collider_stats.get("terrain", 0)) == 1 and int(_main.current_level.collider_stats.get("buildings", 0)) == 5, "岛心碰撞：地形 1 + 建筑 5 组 trimesh", str(_main.current_level.collider_stats))
 	var nest_st: Dictionary = _main.current_level.get("map_detail_stats")
-	_check(int(nest_st.get("pads", 0)) == 2, "岛心 2 处军机原位补上能源检修平台", str(nest_st))
+	_check(int(nest_st.get("rotors", 0)) >= 1, "岛心母巢环登记为可旋转部件", str(nest_st))
 	_check(boss != null and String(boss.state) == "SHIELDED" and boss.nodes.size() == 3, "Boss 初始为过载护盾 + 3 个泄能节点")
 	# Boss 血条：HUD 顶部大血条（名称 / 状态 / 生命值）+ 加粗的头顶血条
 	await _frames(2)

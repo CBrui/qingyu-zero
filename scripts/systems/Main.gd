@@ -7,7 +7,6 @@ const REGION_SCENES := {
 	"dock": "res://scenes/levels/Dock.tscn",
 	"solar_array": "res://scenes/levels/SolarArray.tscn",
 	"wind_slope": "res://scenes/levels/WindSlope.tscn",
-	"storage_core": "res://scenes/levels/StorageCore.tscn",
 	"nest": "res://scenes/levels/NestBoss.tscn",
 }
 
@@ -16,7 +15,6 @@ const REGION_AUDIO_SCENE := {
 	"dock": "explore",
 	"solar_array": "combat",
 	"wind_slope": "combat",
-	"storage_core": "combat",
 	"nest": "boss",
 }
 

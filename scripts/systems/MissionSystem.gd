@@ -2,7 +2,7 @@ extends RefCounted
 class_name MissionSystem
 ## 区域任务链（策划 owns：data/missions.json）
 ##
-## 任务点按「整张岛屿地图」的真实地貌分配（island_pos 为整岛模型坐标，pos 为关卡局部米制坐标）。
+## 任务点按四个独立关卡场景（96×96m 小岛）的真实地貌分配，pos = [x, y, z] 为关卡局部米制坐标。
 ## 任务链按顺序推进：只有 active（当前）任务可交互；但计数型目标（清怪 / 拾装备 / 重启节点 /
 ## 击败 Boss）允许玩家提前达成，条件记在 satisfied 里，轮到该步时自动结算，不要求重做。
 ## 全部完成 → LevelBase.is_advance_ready() 为真 → 区域净化、区域门开启。
@@ -92,7 +92,6 @@ func entries() -> Array:
 			"type": String(c.get("type", "")),
 			"landmark": String(c.get("landmark", "")),
 			"pos": c.get("pos", []),
-			"island_pos": c.get("island_pos", []),
 			"done": bool(done.get(id, false)),
 			"active": id == active,
 		})

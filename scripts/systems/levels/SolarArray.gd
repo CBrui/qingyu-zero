@@ -1,7 +1,7 @@
 extends LevelBase
 ## 光伏阵列区（主路线 · 怪物区 1）
 ## 任务链「光伏阵列巡检」：西块 → 中部 → 东块三处汇流箱校准，再清怪 / 拾护甲 / 重启节点。
-## 点位按整岛西南光伏地块的真实陆地分布分配，见 data/missions.json。
+## 场景 = level_s2_solar.glb；点位见 data/missions.json（西块 / 中部 / 东块三处汇流箱）。
 
 
 func _init() -> void:

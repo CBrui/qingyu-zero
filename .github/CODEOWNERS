@@ -21,8 +21,7 @@
 /docs/design/                       @CBrui
 
 # ── 主程（lead）─────────────────────────────────────────────
-# tools/ 含 tools/mission_map.py（整岛坐标换算 / 陆地栅格 / BFS 校核）、
-#           tools/island_assets.py / island_cleanup.py（地图素材合规与军机剔除）
+# tools/ 含 tools/level_map.py（关卡 GLB → 地形高度 / 障碍格 / 可行走格 / 地图底图 / 点位校验）
 /project.godot                      @CBrui
 /scripts/autoload/                  @CBrui
 /scripts/systems/                   @CBrui

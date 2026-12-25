@@ -1,6 +1,6 @@
 extends LevelBase
 ## 码头登陆区（入口 / 安全区）
-## 任务点由 data/missions.json（整张岛屿地图）分配：码头调度塔、配电节点、北缘区域门
+## 任务点由 data/missions.json 分配：码头调度塔（东侧广场）、配电节点、北端区域门；场景 = level_s1_dock.glb
 
 
 func _init() -> void:

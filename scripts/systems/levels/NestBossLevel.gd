@@ -1,7 +1,7 @@
 extends LevelBase
 ## 岛心 · 污染母巢（Boss 区）
 ## 任务链「岛心 · 归零」：先到母巢外环锚点登记，再击破护盾击败 Boss（三节点破盾）。
-## 点位按岛心中央地块分配，见 data/missions.json。
+## 场景 = level_s4_core.glb（母巢环 + 电缆）；任务链并入原储能站核心内容，见 data/missions.json。
 
 
 func _init() -> void:

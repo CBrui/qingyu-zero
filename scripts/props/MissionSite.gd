@@ -1,6 +1,6 @@
 extends Interactable
 class_name MissionSite
-## 任务地标（巡检 / 剧情终端）：按整岛地图分配到具体位置，靠近后按 E 完成当前任务步骤。
+## 任务地标（巡检 / 剧情终端）：按 data/missions.json 的新四关点位放置，靠近后按 E 完成当前任务步骤。
 ## 未轮到的地标会提示「先完成当前任务」，已完成地标不再可交互。
 
 const FONT_PATH := "res://assets/ui/default_font.tres"
@@ -9,7 +9,6 @@ var site_id: String = ""
 var site_name: String = ""
 var detail: String = ""
 var kind: String = "survey"
-var island_pos: Array = []
 var level: Node = null
 var _core: MeshInstance3D
 var _core_mat: StandardMaterial3D
@@ -23,7 +22,6 @@ func setup_site(def: Dictionary, p_level: Node) -> void:
 	site_name = String(def.get("name", site_id))
 	detail = String(def.get("detail", ""))
 	kind = String(def.get("kind", "survey"))
-	island_pos = def.get("island_pos", [])
 	level = p_level
 	# 人类尺度交互距离（与 Beacon / Equipment / PowerNode 一致）
 	radius = 2.8

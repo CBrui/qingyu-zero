@@ -37,13 +37,16 @@ func _ready() -> void:
 	GameState.select_weapon_slot(2)
 	# 走到信标旁触发交互提示，并弹一条 Toast，检查左侧提示区排版
 	var p: Node3D = _main.current_level.player
-	p.global_position = Vector3(-41.4, 0.05, 0.6)
+	p.global_position = Vector3(15.4, 0.5, 14.2)
 	GameState.toast("提示：按 1–4 切换武器 · Q 快速切换")
 	await _wait(24)
 	await _shot("05_weapons")
 	await _main.go_to_region("solar_array", "start")
 	await _wait(45)
 	await _shot("03_solar_array")
+	await _main.go_to_region("wind_slope", "start")
+	await _wait(45)
+	await _shot("03b_wind_slope")
 	await _main.go_to_region("nest", "start")
 	await _wait(45)
 	await _shot("04_boss")

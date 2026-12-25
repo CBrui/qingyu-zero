@@ -1,176 +1,51 @@
 {
   "_meta": {
     "owner": "design",
-    "status": "v0.2-map-based",
-    "source": "整岛模型 qingyu_island_full.glb（经 tools/slice_island.py 切区）+ regions_meta.json + colliders.json",
-    "note": "全部任务点按整张岛屿地图的真实陆地/建筑分布重新分配；island_pos 是整岛模型坐标（同一张图），pos 是关卡局部坐标（米）。任务链 chain 顺序执行，全部完成才净化区域并开门。",
-    "coord_note": "pos.x = (island_x - center_x) * scale；pos.z = (island_z - center_z) * scale；scale=0.28698（全岛统一缩放，整体放大 3 倍后的世界比例），center 见 regions_meta.json。由 tools/mission_map.py --generate 生成。",
+    "status": "v1.0-levels",
+    "source": "四个独立关卡场景 assets/models/levels/level_s*.glb（码头 / 光伏 / 风电能源 / 岛心核心）",
+    "note": "每关是 96×96m 小岛场景（不再使用整岛切片地图）；pos = [x, y, z] 为关卡局部坐标（米），y 为地形高度（tools/level_map.py 从 Terrain 网格采样写入）；任务链 chain 顺序执行，全部完成才净化区域并开门。",
     "type_note": "survey/story = 到地标按 E 交互；restart = 重启能源节点；clear = 击败本区所有怪物；recover = 拾取本区所有装备；boss = 击败 Boss",
-    "validation": "tools/mission_map.py --check：全部点位不在障碍/岸线盒内、在 ±69.9 内、0.5m 网格 BFS 从出生点可达；全岛↔局部坐标换算一致"
-  },
-  "island": {
-    "source": "assets/models/island/qingyu_island_full.glb（用户提供，881MB；仓库内为切分后的 5 个 region GLB）",
-    "scale": 0.28698,
-    "ground_y": 10.9,
-    "island_x_range": [
-      -413.4,
-      1500.1
-    ],
-    "island_z_range": [
-      -596.0,
-      790.3
-    ],
-    "size_m": [
-      549.1,
-      397.8
-    ],
-    "regions": {
-      "dock": {
-        "center": [
-          594.9,
-          374.3
-        ],
-        "land_bbox_island": [
-          344.0,
-          845.8,
-          257.2,
-          491.3
-        ],
-        "land_span_m": [
-          501.8,
-          234.1
-        ]
-      },
-      "solar_array": {
-        "center": [
-          58.4,
-          184.2
-        ],
-        "land_bbox_island": [
-          -272.9,
-          389.7,
-          25.8,
-          342.6
-        ],
-        "land_span_m": [
-          662.6,
-          316.8
-        ]
-      },
-      "wind_slope": {
-        "center": [
-          87.3,
-          -47.7
-        ],
-        "land_bbox_island": [
-          -291.7,
-          466.3,
-          -197.8,
-          102.4
-        ],
-        "land_span_m": [
-          758.0,
-          300.2
-        ]
-      },
-      "storage_core": {
-        "center": [
-          927.8,
-          136.3
-        ],
-        "land_bbox_island": [
-          565.8,
-          1289.8,
-          -203.1,
-          475.8
-        ],
-        "land_span_m": [
-          724.0,
-          678.9
-        ]
-      },
-      "nest": {
-        "center": [
-          556.3,
-          26.0
-        ],
-        "land_bbox_island": [
-          305.4,
-          807.2,
-          -224.0,
-          276.0
-        ],
-        "land_span_m": [
-          501.8,
-          500.1
-        ]
-      }
-    }
+    "validation": "tools/level_map.py --check：点位在 1m 可行走格（最大连通块）内、不压建筑障碍格、y 与地形高度误差 <0.4m、在 ±30m 场地内；任务链覆盖 survey/story/restart/clear/recover/boss 六种类型"
   },
   "regions": {
     "dock": {
       "title": "登陆校验",
       "brief": "在码头调度塔接下任务简报，重启码头配电节点，打开通往光伏阵列的闸门。",
-      "geom": "岛屿南端码头地块（陆地 144×66m）：东侧调度大厅、西侧集装箱与信标、北缘闸门",
-      "center": [
-        594.9,
-        374.3
-      ],
-      "land_bbox_island": [
-        344.0,
-        845.8,
-        257.2,
-        491.3
-      ],
+      "geom": "独立码头小岛（96×96m）：中央道路贯穿南北，东侧广场与风机，西侧调度大厅与集装箱，北端闸门通往光伏阵列",
       "spawn": {
         "pos": [
-          6.0,
-          12.0
-        ],
-        "island_pos": [
-          615.8,
-          416.1
+          0,
+          -0.0,
+          14
         ]
       },
       "beacon": {
         "pos": [
-          -45.0,
-          4.5
-        ],
-        "island_pos": [
-          438.1,
-          390.0
+          16,
+          0.44,
+          14
         ]
       },
       "checkpoint": {
         "pos": [
-          -45.0,
-          4.5
-        ],
-        "island_pos": [
-          438.1,
-          390.0
+          16,
+          0.44,
+          14
         ]
       },
       "gate": {
         "pos": [
-          0.0,
-          -31.5
-        ],
-        "island_pos": [
-          594.9,
-          264.5
+          0,
+          0.15,
+          -24
         ]
       },
       "gate_target": "solar_array",
       "power_node": {
         "pos": [
-          12.0,
-          -6.0
-        ],
-        "island_pos": [
-          636.7,
-          353.4
+          12,
+          0.0,
+          3
         ]
       },
       "needs_node": true,
@@ -185,12 +60,9 @@
           "kind": "terminal",
           "detail": "读取归蓝者任务简报，校验登陆权限",
           "pos": [
-            30.0,
-            18.0
-          ],
-          "island_pos": [
-            699.4,
-            437.0
+            9,
+            0.0,
+            -8
           ]
         }
       ],
@@ -202,12 +74,9 @@
           "site": "dock_briefing",
           "label": "读取码头调度塔简报",
           "pos": [
-            30.0,
-            18.0
-          ],
-          "island_pos": [
-            699.4,
-            437.0
+            9,
+            0.0,
+            -8
           ],
           "landmark": "码头调度塔"
         },
@@ -216,12 +85,9 @@
           "type": "restart",
           "label": "修复码头能源节点",
           "pos": [
-            12.0,
-            -6.0
-          ],
-          "island_pos": [
-            636.7,
-            353.4
+            12,
+            0.0,
+            3
           ],
           "landmark": "能源节点"
         }
@@ -230,66 +96,41 @@
     "solar_array": {
       "title": "光伏阵列巡检",
       "brief": "校准三处汇流箱，修复光伏能源节点；清怪与回收装备为可选目标。",
-      "geom": "岛屿西南光伏地块（陆地 189×90m）：西块阵列、中部连廊、东块平台，其余为海",
-      "center": [
-        58.4,
-        184.2
-      ],
-      "land_bbox_island": [
-        -272.9,
-        389.7,
-        25.8,
-        342.6
-      ],
+      "geom": "光伏小岛（96×96m）：四排光伏阵列分列道路两侧，西侧维修通道、东北与西北两台风力机，南侧登陆广场",
       "spawn": {
         "pos": [
-          -12.0,
-          -6.0
-        ],
-        "island_pos": [
-          16.6,
-          163.3
+          0,
+          0.16,
+          14
         ]
       },
       "beacon": {
         "pos": [
-          -30.0,
-          -9.0
-        ],
-        "island_pos": [
-          -46.1,
-          152.8
+          16,
+          0.38,
+          6
         ]
       },
       "checkpoint": {
         "pos": [
-          -30.0,
-          -9.0
-        ],
-        "island_pos": [
-          -46.1,
-          152.8
+          16,
+          0.38,
+          6
         ]
       },
       "gate": {
         "pos": [
-          -42.0,
-          -27.0
-        ],
-        "island_pos": [
-          -88.0,
-          90.1
+          14,
+          0.63,
+          -22
         ]
       },
       "gate_target": "wind_slope",
       "power_node": {
         "pos": [
-          57.0,
-          -6.0
-        ],
-        "island_pos": [
-          257.0,
-          163.3
+          0,
+          0.0,
+          6
         ]
       },
       "needs_node": true,
@@ -299,34 +140,25 @@
         {
           "id": "drone",
           "pos": [
-            -9.0,
-            -24.0
-          ],
-          "island_pos": [
-            27.0,
-            100.6
+            -8,
+            0.0,
+            5
           ]
         },
         {
           "id": "drone",
           "pos": [
-            6.0,
-            -9.0
-          ],
-          "island_pos": [
-            79.3,
-            152.8
+            8,
+            0.0,
+            5
           ]
         },
         {
           "id": "drone",
           "pos": [
-            54.0,
-            6.0
-          ],
-          "island_pos": [
-            246.6,
-            205.1
+            0,
+            0.0,
+            -7
           ]
         }
       ],
@@ -335,12 +167,9 @@
           "id": "insulated_armor",
           "region": "maintenance_tunnel",
           "pos": [
-            66.0,
-            27.0
-          ],
-          "island_pos": [
-            288.4,
-            278.3
+            -12,
+            0.01,
+            5
           ]
         }
       ],
@@ -351,12 +180,9 @@
           "kind": "survey",
           "detail": "采样西侧阵列输出电压，记录绝缘失效点",
           "pos": [
-            -30.0,
-            3.0
-          ],
-          "island_pos": [
-            -46.1,
-            194.7
+            -13,
+            -0.1,
+            -7
           ]
         },
         {
@@ -365,12 +191,9 @@
           "kind": "survey",
           "detail": "旁路中部连廊，防止短路扩散到东块",
           "pos": [
-            13.5,
-            -18.0
-          ],
-          "island_pos": [
-            105.4,
-            121.5
+            0,
+            0.0,
+            -2
           ]
         },
         {
@@ -379,12 +202,9 @@
           "kind": "survey",
           "detail": "复核东块阵列并网相位",
           "pos": [
-            54.0,
-            18.0
-          ],
-          "island_pos": [
-            246.6,
-            246.9
+            14,
+            0.42,
+            -7
           ]
         }
       ],
@@ -396,12 +216,9 @@
           "site": "pv_west",
           "label": "校准西侧汇流箱",
           "pos": [
-            -30.0,
-            3.0
-          ],
-          "island_pos": [
-            -46.1,
-            194.7
+            -13,
+            -0.1,
+            -7
           ],
           "landmark": "西侧汇流箱"
         },
@@ -411,12 +228,9 @@
           "site": "pv_mid",
           "label": "校准中部连廊配电柜",
           "pos": [
-            13.5,
-            -18.0
-          ],
-          "island_pos": [
-            105.4,
-            121.5
+            0,
+            0.0,
+            -2
           ],
           "landmark": "中部连廊配电柜"
         },
@@ -426,12 +240,9 @@
           "site": "pv_east",
           "label": "校准东块汇流箱",
           "pos": [
-            54.0,
-            18.0
-          ],
-          "island_pos": [
-            246.6,
-            246.9
+            14,
+            0.42,
+            -7
           ],
           "landmark": "东块汇流箱"
         },
@@ -450,12 +261,9 @@
           "type": "restart",
           "label": "修复光伏能源节点",
           "pos": [
-            57.0,
-            -6.0
-          ],
-          "island_pos": [
-            257.0,
-            163.3
+            0,
+            0.0,
+            6
           ],
           "landmark": "能源节点"
         }
@@ -464,66 +272,41 @@
     "wind_slope": {
       "title": "风电坡地复核",
       "brief": "校准两台风机基座，修复风电能源节点；清怪与回收装备为可选目标。",
-      "geom": "岛屿西北风电坡地（陆地 216×87m）：西段风机群、中段坡道、东端岬角",
-      "center": [
-        87.3,
-        -47.7
-      ],
-      "land_bbox_island": [
-        -291.7,
-        466.3,
-        -197.8,
-        102.4
-      ],
+      "geom": "风电能源小岛（96×96m）：四台风机与雷达塔分布于中北部，东侧净化观测台，中央能源站，南侧登陆广场",
       "spawn": {
         "pos": [
-          0.0,
-          6.0
-        ],
-        "island_pos": [
-          87.3,
-          -26.8
+          9,
+          -0.13,
+          19
         ]
       },
       "beacon": {
         "pos": [
-          -63.0,
-          9.0
-        ],
-        "island_pos": [
-          -132.2,
-          -16.3
+          10,
+          0.12,
+          16
         ]
       },
       "checkpoint": {
         "pos": [
-          -63.0,
-          9.0
-        ],
-        "island_pos": [
-          -132.2,
-          -16.3
+          10,
+          0.12,
+          16
         ]
       },
       "gate": {
         "pos": [
-          42.0,
-          -30.0
-        ],
-        "island_pos": [
-          233.7,
-          -152.2
+          0,
+          1.0,
+          -24
         ]
       },
-      "gate_target": "storage_core",
+      "gate_target": "nest",
       "power_node": {
         "pos": [
-          -54.0,
-          12.0
-        ],
-        "island_pos": [
-          -100.9,
-          -5.9
+          0,
+          0.0,
+          3
         ]
       },
       "needs_node": true,
@@ -533,34 +316,25 @@
         {
           "id": "wisp",
           "pos": [
-            -30.0,
-            0.0
-          ],
-          "island_pos": [
-            -17.2,
-            -47.7
+            0,
+            0.05,
+            -5
           ]
         },
         {
           "id": "wisp",
           "pos": [
-            24.0,
-            -18.0
-          ],
-          "island_pos": [
-            170.9,
-            -110.4
+            4,
+            0.0,
+            5
           ]
         },
         {
           "id": "wisp",
           "pos": [
-            -60.0,
-            -6.0
-          ],
-          "island_pos": [
-            -121.8,
-            -68.6
+            -4,
+            -0.0,
+            10
           ]
         }
       ],
@@ -569,12 +343,9 @@
           "id": "purify_hammer",
           "region": "purification_deck",
           "pos": [
-            -63.0,
-            -3.0
-          ],
-          "island_pos": [
-            -132.2,
-            -58.2
+            9,
+            0.07,
+            13
           ]
         }
       ],
@@ -585,12 +356,9 @@
           "kind": "survey",
           "detail": "读取偏航角与振动谱，解除超速保护锁定",
           "pos": [
-            -36.0,
-            -9.0
-          ],
-          "island_pos": [
-            -38.1,
-            -79.1
+            -8,
+            0.25,
+            -9
           ]
         },
         {
@@ -599,12 +367,9 @@
           "kind": "survey",
           "detail": "校准变桨距，恢复低风速启动",
           "pos": [
-            48.0,
-            6.0
-          ],
-          "island_pos": [
-            254.6,
-            -26.8
+            13,
+            0.37,
+            -15
           ]
         }
       ],
@@ -616,12 +381,9 @@
           "site": "wt_north",
           "label": "校准北坡风机基座",
           "pos": [
-            -36.0,
-            -9.0
-          ],
-          "island_pos": [
-            -38.1,
-            -79.1
+            -8,
+            0.25,
+            -9
           ],
           "landmark": "北坡风机基座"
         },
@@ -631,12 +393,9 @@
           "site": "wt_east",
           "label": "校准东端风机基座",
           "pos": [
-            48.0,
-            6.0
-          ],
-          "island_pos": [
-            254.6,
-            -26.8
+            13,
+            0.37,
+            -15
           ],
           "landmark": "东端风机基座"
         },
@@ -655,132 +414,88 @@
           "type": "restart",
           "label": "修复风电能源节点",
           "pos": [
-            -54.0,
-            12.0
-          ],
-          "island_pos": [
-            -100.9,
-            -5.9
+            0,
+            0.0,
+            3
           ],
           "landmark": "能源节点"
         }
       ]
     },
-    "storage_core": {
-      "title": "储能站核心溯源",
-      "brief": "读取「盖娅」日志，校验储能舱，修复核心能源节点；清怪与回收装备为可选目标。",
-      "geom": "岛屿东北储能站区（陆地 207×195m）：北侧储能舱列阵、中央主厂房、南侧站前广场",
-      "center": [
-        927.8,
-        136.3
-      ],
-      "land_bbox_island": [
-        565.8,
-        1289.8,
-        -203.1,
-        475.8
-      ],
+    "nest": {
+      "title": "岛心 · 归零",
+      "brief": "读取「盖娅」日志，清除过载电容兽、回收装备，登记母巢外环锚点后击破护盾，平息污染母巢。",
+      "geom": "岛心核心小岛（96×96m）：中央污染母巢与环形电缆，外围能源站与观测设备，南侧登陆广场",
       "spawn": {
         "pos": [
-          24.0,
-          27.0
-        ],
-        "island_pos": [
-          1011.4,
-          230.4
+          6,
+          0.1,
+          18
         ]
       },
       "beacon": {
         "pos": [
-          24.0,
-          27.0
-        ],
-        "island_pos": [
-          1011.4,
-          230.4
+          10,
+          -0.11,
+          12
         ]
       },
       "checkpoint": {
         "pos": [
-          24.0,
-          27.0
-        ],
-        "island_pos": [
-          1011.4,
-          230.4
+          10,
+          -0.11,
+          12
         ]
       },
-      "gate": {
-        "pos": [
-          -6.0,
-          -64.5
-        ],
-        "island_pos": [
-          906.9,
-          -88.5
-        ]
-      },
-      "gate_target": "nest",
-      "power_node": {
-        "pos": [
-          18.0,
-          6.0
-        ],
-        "island_pos": [
-          990.5,
-          157.2
-        ]
-      },
-      "needs_node": true,
-      "beacon_entity": false,
+      "gate": null,
+      "gate_target": "",
+      "power_node": null,
+      "needs_node": false,
+      "beacon_entity": true,
       "beacon_checkpoint": false,
       "enemies": [
         {
           "id": "capacitor_beast",
           "pos": [
-            -30.0,
-            -6.0
-          ],
-          "island_pos": [
-            823.3,
-            115.4
+            -7,
+            -0.0,
+            8
           ]
         },
         {
           "id": "capacitor_beast",
           "pos": [
-            30.0,
-            -21.0
-          ],
-          "island_pos": [
-            1032.3,
-            63.1
+            10,
+            -0.03,
+            8
+          ]
+        },
+        {
+          "id": "nest_boss",
+          "pos": [
+            0,
+            0.0,
+            2
           ]
         }
       ],
       "pickups": [
         {
           "id": "storage_boots",
-          "region": "storage_core",
+          "region": "nest",
           "pos": [
-            0.0,
-            -48.0
-          ],
-          "island_pos": [
-            927.8,
-            -31.0
+            14,
+            0.65,
+            14
           ]
         },
         {
           "id": "overload_spear",
-          "region": "storage_core",
+          "region": "nest",
           "pos": [
-            -36.0,
-            -48.0
-          ],
-          "island_pos": [
-            802.4,
-            -31.0
+            12,
+            0.15,
+            12
           ]
         }
       ],
@@ -791,31 +506,26 @@
           "kind": "story",
           "detail": "调取灾变前 72 小时的运行日志（剧情转折）",
           "pos": [
-            36.0,
-            24.0
-          ],
-          "island_pos": [
-            1053.2,
-            219.9
+            -8,
+            0.0,
+            2
           ]
         },
         {
-          "id": "ess_bay",
-          "name": "储能舱列阵",
+          "id": "nest_ring",
+          "name": "母巢外环锚点",
           "kind": "survey",
-          "detail": "核对舱体温差与 SOC，写回安全冗余阈值",
+          "detail": "标记污染扩散边界，为三节点破盾提供坐标",
           "pos": [
-            -12.0,
-            -39.0
-          ],
-          "island_pos": [
-            886.0,
-            0.4
+            -9,
+            -0.0,
+            -6
           ]
         }
       ],
       "story": [
-        "gaia_log_truth"
+        "gaia_log_truth",
+        "ending_zero"
       ],
       "chain": [
         {
@@ -824,12 +534,9 @@
           "site": "gaia_log",
           "label": "读取「盖娅」运行日志",
           "pos": [
-            36.0,
-            24.0
-          ],
-          "island_pos": [
-            1053.2,
-            219.9
+            -8,
+            0.0,
+            2
           ],
           "landmark": "「盖娅」日志终端"
         },
@@ -844,132 +551,14 @@
           "label": "回收储能推进靴与高压电矛"
         },
         {
-          "id": "ess_bay",
-          "type": "survey",
-          "site": "ess_bay",
-          "label": "校验储能舱列阵",
-          "pos": [
-            -12.0,
-            -39.0
-          ],
-          "island_pos": [
-            886.0,
-            0.4
-          ],
-          "landmark": "储能舱列阵"
-        },
-        {
-          "id": "node",
-          "type": "restart",
-          "label": "修复核心能源节点",
-          "pos": [
-            18.0,
-            6.0
-          ],
-          "island_pos": [
-            990.5,
-            157.2
-          ],
-          "landmark": "能源节点"
-        }
-      ]
-    },
-    "nest": {
-      "title": "岛心 · 归零",
-      "brief": "登记母巢外环锚点，击破泄能节点护盾，平息污染母巢。",
-      "geom": "岛心中央地块（陆地 144×144m）：外环岩脊、中央母巢、南侧登陆口",
-      "center": [
-        556.3,
-        26.0
-      ],
-      "land_bbox_island": [
-        305.4,
-        807.2,
-        -224.0,
-        276.0
-      ],
-      "spawn": {
-        "pos": [
-          12.0,
-          42.0
-        ],
-        "island_pos": [
-          598.1,
-          172.4
-        ]
-      },
-      "beacon": {
-        "pos": [
-          -6.0,
-          42.0
-        ],
-        "island_pos": [
-          535.4,
-          172.4
-        ]
-      },
-      "checkpoint": {
-        "pos": [
-          -6.0,
-          42.0
-        ],
-        "island_pos": [
-          535.4,
-          172.4
-        ]
-      },
-      "gate": null,
-      "gate_target": "",
-      "power_node": null,
-      "needs_node": false,
-      "beacon_entity": true,
-      "beacon_checkpoint": false,
-      "enemies": [
-        {
-          "id": "nest_boss",
-          "pos": [
-            0.0,
-            -12.0
-          ],
-          "island_pos": [
-            556.3,
-            -15.8
-          ]
-        }
-      ],
-      "pickups": [],
-      "sites": [
-        {
-          "id": "nest_ring",
-          "name": "母巢外环锚点",
-          "kind": "survey",
-          "detail": "标记污染扩散边界，为三节点破盾提供坐标",
-          "pos": [
-            -36.0,
-            15.0
-          ],
-          "island_pos": [
-            430.9,
-            78.3
-          ]
-        }
-      ],
-      "story": [
-        "ending_zero"
-      ],
-      "chain": [
-        {
           "id": "nest_ring",
           "type": "survey",
           "site": "nest_ring",
           "label": "标记母巢外环锚点",
           "pos": [
-            -36.0,
-            15.0
-          ],
-          "island_pos": [
-            430.9,
-            78.3
+            -9,
+            -0.0,
+            -6
           ],
           "landmark": "母巢外环锚点"
         },

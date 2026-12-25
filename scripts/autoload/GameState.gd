@@ -26,7 +26,6 @@ var regions_db: Dictionary = {}
 var regions_order: Array = []
 var level_cfg: Dictionary = {}
 var missions_db: Dictionary = {}
-var island_info: Dictionary = {}
 
 # ---------- 运行态 ----------
 var base_max_hp: float = 100.0
@@ -110,7 +109,6 @@ func _load_data() -> void:
 	level_cfg = _read_json(LEVEL_UP_PATH)
 	var missions_data := _read_json(MISSIONS_PATH)
 	missions_db = missions_data.get("regions", {})
-	island_info = missions_data.get("island", {})
 
 
 # =====================================================================
@@ -389,10 +387,10 @@ func region_name(region_id: String) -> String:
 	return String(regions_db.get(region_id, {}).get("name", region_id))
 
 
-# ---------- 任务地点（整岛地图 / data/missions.json） ----------
+# ---------- 任务地点（新四关 / data/missions.json） ----------
 
 func mission_data(region_id: String) -> Dictionary:
-	## 该区的任务布局：地标（整岛坐标 + 关卡局部坐标）、点位、任务链
+	## 该区的任务布局：地标（关卡局部坐标 [x, y, z]）、点位、任务链
 	return missions_db.get(region_id, {})
 
 
@@ -403,14 +401,6 @@ func is_site_done(site_id: String) -> bool:
 func complete_site(site_id: String) -> void:
 	if site_id != "" and not completed_sites.has(site_id):
 		completed_sites.append(site_id)
-
-
-func island_to_local(region_id: String, island_pos: Array) -> Vector3:
-	## 整岛模型坐标 → 关卡局部坐标（米）：与 tools/mission_map.py 的换算一致
-	var center: Array = island_info.get("regions", {}).get(region_id, {}).get("center", [0.0, 0.0])
-	var s: float = float(island_info.get("scale", 0.28698))
-	return Vector3((float(island_pos[0]) - float(center[0])) * s, 0.0,
-		(float(island_pos[1]) - float(center[1])) * s)
 
 
 func mark_story(story_id: String) -> void:
