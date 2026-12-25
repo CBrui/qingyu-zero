@@ -2,12 +2,18 @@ extends Node
 ## 初版自动化测试（无头运行）：
 ##   godot --headless --path . res://tests/TestRunner.tscn
 ## 覆盖：伤害公式（T3/T4 期望值）、升级曲线、装备加成、区域解锁、掉落、关卡生成、
-##       Hitbox 命中、区域净化与门解锁、芯片拾取、死亡重试（T5）、信标传送（T6）、Boss 破盾（T4）
+##       Hitbox 命中、区域净化与门解锁、芯片拾取、死亡重试（T5）、信标传送（T6）、Boss 破盾（T4）、
+##       边界情形（T7 / B1 / B2：能量不足 / 冷却中按技能不触发）
 
 var passed: int = 0
 var failed: int = 0
 var _main: Node = null
 var _sfx_counts: Dictionary = {}
+var _toasts: Array[String] = []
+
+
+func _on_toast(text: String) -> void:
+	_toasts.append(text)
 
 
 class DummyTarget extends Node3D:
@@ -28,6 +34,7 @@ func _ready() -> void:
 	_test_missions()
 	_test_drops()
 	AudioManager.sfx_played.connect(_on_sfx_counted)
+	GameState.toast_requested.connect(_on_toast)
 	await _test_audio()
 	await _test_enemy_sfx()
 	await _test_integration()
@@ -628,6 +635,32 @@ func _test_integration() -> void:
 	await _frames(4)
 	_check(player.global_position.z < z0 - 0.5, "按 W 朝相机前方移动", "z %.2f -> %.2f" % [z0, player.global_position.z])
 	_check(AudioManager._footstep_player == null, "停下后脚步循环停止")
+
+	# T7 / B1 / B2：能量不足、冷却中按 K 不触发净化脉冲
+	print("\n== 边界：净化脉冲能量不足与冷却中（T7 / B1 / B2） ==")
+	_reset_sfx_counts()
+	_toasts.clear()
+	player.skill_cd = SkillCooldown.new()
+	GameState.energy = 0.0
+	var e_before: float = GameState.energy
+	await _tap_key(KEY_K)
+	_check(_sfx_count("skill_purge") == 0, "B1 能量不足按 K：不播放净化脉冲音效", str(_sfx_count("skill_purge")))
+	_check(GameState.energy >= e_before - 0.1, "B1 能量不足按 K：能量未被扣除（仅有自然回复）", "%.2f -> %.2f" % [e_before, GameState.energy])
+	_check(_toasts.has("能量不足"), "B1 能量不足按 K：HUD 提示「能量不足」", str(_toasts))
+	GameState.energy = GameState.max_energy
+	var e_full: float = GameState.energy
+	await _tap_key(KEY_K)
+	_check(_sfx_count("skill_purge") == 1, "能量充足 / 冷却就绪时按 K 触发净化脉冲", str(_sfx_count("skill_purge")))
+	_check(e_full - GameState.energy > 28.0, "净化脉冲扣除 30 能量（允许自然回复）", "%.2f -> %.2f" % [e_full, GameState.energy])
+	_check(not player.skill_cd.is_ready(), "净化脉冲触发后进入冷却", str(player.skill_cd.remaining))
+	GameState.energy = GameState.max_energy
+	_toasts.clear()
+	await _tap_key(KEY_K)
+	_check(_sfx_count("skill_purge") == 1, "B2 冷却中按 K：不再次触发脉冲", str(_sfx_count("skill_purge")))
+	_check(_approx(GameState.energy, GameState.max_energy), "B2 冷却中按 K：能量不被扣除", str(GameState.energy))
+	_check(_toasts.has("净化脉冲冷却中"), "B2 冷却中按 K：HUD 提示「净化脉冲冷却中」", str(_toasts))
+	player.skill_cd = SkillCooldown.new()
+	GameState.energy = GameState.max_energy
 
 	# T3：无甲 10 → 穿甲 3
 	_reset_sfx_counts()

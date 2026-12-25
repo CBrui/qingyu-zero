@@ -8,10 +8,12 @@
 
 | 日期 | 使用人 / 角色 | AI 工具及版本 | 任务 | 关键提示词（摘要） | 产出 / 修改的文件 | 验证方式 | 讲解人 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-24 | 主程 + 美术 + 打杂 | WorkBuddy（AI 助手） | 核对故事背景里的飞行器设定、剔除地形中串入的军机素材并重做地图细节 | 「看看故事背景为什么有飞机和战斗机，再改改地图细节」 | `tools/island_assets.py`、`tools/island_cleanup.py`、`tools/slice_island.py`、5 个 region GLB、`assets/models/island/regions/cleanup_report.json`、`colliders.json`、`land_grid.json`、`scripts/systems/LevelBase.gd`（`_build_map_details()` 等）、`tests/TestRunner.gd`、`docs/全岛任务地图.md`、`README.md` 等 | 读两份 docx 的「二、故事背景」「四、美术风格」确认设定不含军用飞行器；用 XZ 俯视投影逐个 primitive 核对飞机轮廓（战斗机 / 运输机 / 直升机）；无头测试 **258 项全过**；`island_cleanup.py --check` 无残留；`mission_map.py --rebuild-grid --check` 点位校核通过；`validate_config.py` 11 项通过；窗口截图核对码头 / 岛心军机消失、检修平台与导向光带生效 | 待填 |
-| 2026-12-24 | 主程 + 策划 + 打杂 | WorkBuddy（AI 助手） | 按整张岛屿地图重排任务地点、重新设计顺序任务链，人物缩回 1.75m 人类身高比例 | 「重新根据地图分配任务地点，并重新设计任务，人物要再小一点，要符合人类身高比例」「不一定要已经划好的地图可以用我之前发的整个地图」 | `data/missions.json`、`tools/mission_map.py`、`assets/models/island/regions/land_grid.json`、`scripts/systems/MissionSystem.gd`、`scripts/props/MissionSite.gd`、`LevelBase.gd`、五个关卡脚本、`HUD.gd`、`GameState.gd`、`tests/TestRunner.gd`、`docs/全岛任务地图.md` 等 | 无头自动化测试 **247 项全过**（含整岛坐标换算 / 任务链顺序 / 点位 BFS 可达性）；`tools/mission_map.py --check` 点位校核通过；`validate_config.py` 11 项通过；窗口截图核对 1.75m 人物比例与动态任务清单 | 待填 |
-| 2026-12-24 | 主程 | WorkBuddy（AI 助手） | 生成初版可玩原型（五区 + 三怪 + Boss 破盾 + UI + 测试） | 「按技术文档 1–5 章实现 Godot 4.8 初版：GameState 单例、数据驱动 data/*.json、三怪 AI、Boss 三节点破盾、死亡重试、T1–T7 测试」 | `scripts/`、`scenes/`、`project.godot`、`tests/TestRunner.gd` 等 | 无头自动化测试 219 项全过；Vulkan 实机截图核对五区画面与中文字体 | 待填 |
-| 示例 | 待填 / 程序 | 待填 | 生成伤害计算初稿 | 「按 max(1, 攻击×倍率−防御) 写 GDScript，含暴击与命中判定」 | `scripts/combat/DamageCalculator.gd` | 手算 3 组数值对照 + 实机跑 T4 | 待填 |
+| 2026-12-25 | 打杂 + 主程 | WorkBuddy（AI 助手） | M4 验收证据回填：补 T7 / B1 / B2 自动化断言，回填 T1–T7 / B1–B5 验收表，出人工验收清单 | 「接下来怎么推进」→「补齐证据链」 | `tests/TestRunner.gd`（`_on_toast` / 边界测试段 9 项）、`tests/测试记录.md`（第 3 轮）、`tests/人工验收清单.md`、`docs/AI协作记录.md`、`README.md` | 无头自动化测试 **267 项全过**（0 失败，新增 9 项边界断言实跑）；`validate_config.py` 11 项通过；验收表每条结果挂 `TestRunner.gd` 真实断言名，可 grep 复核 | 待认领（B2） |
+| 2026-12-24 | 主程 + 美术 + 打杂 | WorkBuddy（AI 助手） | 核对故事背景里的飞行器设定、剔除地形中串入的军机素材并重做地图细节 | 「看看故事背景为什么有飞机和战斗机，再改改地图细节」 | `tools/island_assets.py`、`tools/island_cleanup.py`、`tools/slice_island.py`、5 个 region GLB、`assets/models/island/regions/cleanup_report.json`、`colliders.json`、`land_grid.json`、`scripts/systems/LevelBase.gd`（`_build_map_details()` 等）、`tests/TestRunner.gd`、`docs/全岛任务地图.md`、`README.md` 等 | 读两份 docx 的「二、故事背景」「四、美术风格」确认设定不含军用飞行器；用 XZ 俯视投影逐个 primitive 核对飞机轮廓（战斗机 / 运输机 / 直升机）；无头测试 **258 项全过**；`island_cleanup.py --check` 无残留；`mission_map.py --rebuild-grid --check` 点位校核通过；`validate_config.py` 11 项通过；窗口截图核对码头 / 岛心军机消失、检修平台与导向光带生效 | 待认领（B2） |
+| 2026-12-24 | 主程 + 策划 + 打杂 | WorkBuddy（AI 助手） | 按整张岛屿地图重排任务地点、重新设计顺序任务链，人物缩回 1.75m 人类身高比例 | 「重新根据地图分配任务地点，并重新设计任务，人物要再小一点，要符合人类身高比例」「不一定要已经划好的地图可以用我之前发的整个地图」 | `data/missions.json`、`tools/mission_map.py`、`assets/models/island/regions/land_grid.json`、`scripts/systems/MissionSystem.gd`、`scripts/props/MissionSite.gd`、`LevelBase.gd`、五个关卡脚本、`HUD.gd`、`GameState.gd`、`tests/TestRunner.gd`、`docs/全岛任务地图.md` 等 | 无头自动化测试 **247 项全过**（含整岛坐标换算 / 任务链顺序 / 点位 BFS 可达性）；`tools/mission_map.py --check` 点位校核通过；`validate_config.py` 11 项通过；窗口截图核对 1.75m 人物比例与动态任务清单 | 待认领（B2） |
+| 2026-12-24 | 主程 | WorkBuddy（AI 助手） | 生成初版可玩原型（五区 + 三怪 + Boss 破盾 + UI + 测试） | 「按技术文档 1–5 章实现 Godot 4.8 初版：GameState 单例、数据驱动 data/*.json、三怪 AI、Boss 三节点破盾、死亡重试、T1–T7 测试」 | `scripts/`、`scenes/`、`project.godot`、`tests/TestRunner.gd` 等 | 无头自动化测试 219 项全过；Vulkan 实机截图核对五区画面与中文字体 | 待认领（B2） |
+
+> 「讲解人」待组员认领（`tests/人工验收清单.md` B2）：每行指定一人，答辩时能独立讲清该模块的「输入—处理—输出」。
 
 ## 验证方式参考
 
@@ -19,6 +21,23 @@
 - **代码**：Godot 4.8 实机跑对应验收用例（T1–T7），或写单测脚本。
 - **文档 / 文案**：对照创意设计文档，确认设定与术语一致（如「青鸾-07」「盖娅」「归蓝者」）。
 - **美术 / 音效**：对照风格规范（`assets/ui/style_guide.md`）与 `assets/资源清单.md`。
+
+## 逐模块验证说明（AI 生成内容）
+
+> 课程要求：逐模块说明如何验证 AI 生成内容。下表把「输入—处理—输出」写清，答辩讲解人按模块认领（对应记录表的「讲解人」列）。
+
+| 模块 | 输入 | 处理 | 输出 | 验证方式 | 建议讲解角色 |
+| --- | --- | --- | --- | --- | --- |
+| 数值配置 `data/*.json` + `GameState` | 文档推导 / 为 T3、T4 验收反推的数值，`_meta` 里写明期望 | Autoload 单例统一加载，`reset_new_game()` 重置 | 全局唯一真相源：等级、装备、武器、区域状态 | `python tools/validate_config.py`（11 项）；`_test_damage` / `_test_growth` / `_test_equipment` 断言；T3 10→3、T4 20→2→20 期望值对照 | 策划 + 主程 |
+| 战斗 `DamageCalculator.gd` / `Hitbox.gd` | 攻击、倍率、防御、抗性、两个随机值 | `max(1, 攻击×倍率−防御)`，暴击 / 命中判定纯函数 | 伤害字典 | 手算 3 组数值对照；`T3 无甲/穿甲`、`T4 护盾减伤` 纯函数断言 + 实机集成双验证 | 主程 |
+| 玩家 `PlayerController.gd` | 输入映射、`data/level_up.json` 战斗参数、`SkillCooldown` | WASD 相机相对移动、冲刺、普攻、净化脉冲、交互 | 位移、伤害、能量消耗、Toast 提示 | `_tap_key` 模拟真实按键；`B1/B2` 边界 9 项断言；`净化脉冲范围按人类尺度（4.6m）`；人工清单 A2 | 主程 |
+| 敌人 AI / Boss `scripts/enemies/` | `data/enemies.json` 范围数值、玩家位置 | 巡逻追击 / 投射物 / 红圈预警蓄力；Boss SHIELDED→EXPOSED→PHASE_RESET→DEFEATED | 伤害、掉落、护盾状态 | `关卡生成` 编成断言；`Boss 初始为过载护盾 + 3 个泄能节点`、`血量跌破 66% → 重新展开护盾`、`T4 破盾后：20 伤害正常生效` | 主程 + 策划 |
+| 任务链 `MissionSystem.gd` / `MissionSite.gd` | `data/missions.json`（整岛坐标 + 局部坐标）、按 E 交互 | 顺序链推进，计数型条件可提前 satisfied、轮到自动结算 | 区域净化 / 区域门开启 | `_test_missions()`（坐标换算、BFS 可达性、越序无效、全部完成才净化）；`tools/mission_map.py --check` | 策划 |
+| 地形与碰撞 `tools/island_collision.py` | 5 个 region GLB 的 XZ 投影 | 1m 网格合并轴对齐矩形 + 岸线段 | `colliders.json` → `IslandCollision`（层 1） | 碰撞体数量断言（储能 59/38、岛心 38/47）；`玩家撞建筑停在 x≈5.3`、`被岸线挡在 z≈8.9 不落海`、`_points_clear()` | 主程 + 美术 |
+| 地图素材与细节 `tools/island_assets.py` / `island_cleanup.py` | 3d66 整岛 GLB 的材质编号、两份 docx 的设定 | 按材质名单剔除军机，`_build_map_details()` 在军机原位补检修平台 / 光带 / 警示灯 | 41 primitive / 638175 三角形剔除报告 + 纯视觉装饰 | `island_cleanup.py --check` 0 残留；`--report-from-git` 可重建；`MapDetails` 碰撞体数量 = 0；窗口截图核对码头 / 岛心 | 美术 |
+| 音效 `addons/qingyu_audio/` | 114 个 Kenney CC0 WAV、`scene_audio.json` 真实度权重 | `AudioManager` 按真实度加权选变体、`AudioAutoWire` 自动接线 | 35 逻辑音效 / 8 BGM 场景感知播放 | `AudioManager.sfx_played` 计数断言；`点击按钮只响一次 ui_click`；`冲刺结束后推进器音已淡出释放`；人工清单 A4 实听 | 打杂 |
+| 测试与验收 `tests/` | `TestRunner.tscn` 无头运行 | 258 → 267 项断言，覆盖 T1–T7 / B1–B5 | `RESULT: ALL PASS` + 第 3 轮换收表 + 人工清单 | `godot --headless --path . res://tests/TestRunner.tscn`；验收表每条挂真实断言名可 grep 复核 | 打杂 |
+| 分工配置 `team/roles.yaml` | 五角色交付物与 `done_when` | `validate_config.py` 校验结构，同步 CODEOWNERS / 分工规范 | CI 同名 workflow 通过 | `python tools/validate_config.py`（11 项）；`.github/workflows/validate.yml` | 主程 |
 
 ## 底线
 
