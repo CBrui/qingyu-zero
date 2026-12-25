@@ -48,7 +48,7 @@ WORLD_SCALE = 3.0          # 2026-12-25 比例修正：全岛与场地整体放�
 SCALE = 0.09566 * WORLD_SCALE
 REGIONS = ["dock", "solar_array", "wind_slope", "storage_core", "nest"]
 ARENA_HALF = 23.3 * WORLD_SCALE   # 点位 / 门必须在此范围内（场地边界墙内侧 71.5）
-PLAYER_RADIUS = 0.48       # 玩家胶囊半径（1.9m 身高机甲，人类尺度略高）
+PLAYER_RADIUS = 0.60       # 玩家胶囊半径（1.9m 机甲，肩宽 1.21m → 半径 0.6，贴墙不穿模）
 SUBCELL = 0.5              # BFS 网格（米）
 
 # ---------------------------------------------------------------------------

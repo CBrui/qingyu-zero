@@ -35,8 +35,9 @@ var _spawn_pos: Vector3
 var _flash_timer: float = 0.0
 var _flashing: bool = false
 
-# 头顶 3D 血条（子类可覆盖宽度与高度；hp_bar_y < 0 时按体型自动计算）
+# 头顶 3D 血条（子类可覆盖宽度 / 厚度 / 高度；hp_bar_y < 0 时按体型自动计算）
 var hp_bar_width: float = 1.5
+var hp_bar_thickness: float = 0.2
 var hp_bar_y: float = -1.0
 var _hp_bar: Node3D
 var _hp_fill: MeshInstance3D
@@ -110,7 +111,7 @@ func _build_hp_bar() -> void:
 	# 背景条（深色薄盒，不透明无光照，确保任何角度可见）
 	var bg := MeshInstance3D.new()
 	var bg_mesh := BoxMesh.new()
-	bg_mesh.size = Vector3((hp_bar_width + 0.12) * MODEL_SCALE, 0.2, 0.04)
+	bg_mesh.size = Vector3((hp_bar_width + 0.12) * MODEL_SCALE, hp_bar_thickness * MODEL_SCALE, 0.04)
 	var bg_mat := StandardMaterial3D.new()
 	bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	bg_mat.albedo_color = Color(0.05, 0.04, 0.08)
@@ -121,7 +122,7 @@ func _build_hp_bar() -> void:
 	# 前景条（血量，从左向右缩短，稍微前移避免与背景重叠）
 	_hp_fill = MeshInstance3D.new()
 	var fill_mesh := BoxMesh.new()
-	fill_mesh.size = Vector3(hp_bar_width * MODEL_SCALE, 0.13, 0.06)
+	fill_mesh.size = Vector3(hp_bar_width * MODEL_SCALE, hp_bar_thickness * 0.65 * MODEL_SCALE, 0.06)
 	_hp_fill_mat = StandardMaterial3D.new()
 	_hp_fill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_hp_fill_mat.albedo_color = Color(0.95, 0.26, 0.22)

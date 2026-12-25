@@ -41,8 +41,10 @@ func _ready() -> void:
 	collision_radius = 1.7
 	collision_height = 3.2
 	collision_center_y = 1.6
-	hp_bar_width = 3.6
-	hp_bar_y = 6.4
+	# 头顶血条加宽加粗：4.8m 宽 · 0.42m 厚，位置略高于护盾顶（不会顶到屏幕外/HUD 后面）
+	hp_bar_width = 4.8
+	hp_bar_thickness = 0.42
+	hp_bar_y = 5.75
 	free_on_death = false
 	shield_reduction = float(params.get("shield_damage_reduction", 0.9))
 	node_hp = float(params.get("node_hp", 60.0))
