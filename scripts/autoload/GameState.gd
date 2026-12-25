@@ -450,7 +450,7 @@ func complete_site(site_id: String) -> void:
 func island_to_local(region_id: String, island_pos: Array) -> Vector3:
 	## 整岛模型坐标 → 关卡局部坐标（米）：与 tools/mission_map.py 的换算一致
 	var center: Array = island_info.get("regions", {}).get(region_id, {}).get("center", [0.0, 0.0])
-	var s: float = float(island_info.get("scale", 0.09566))
+	var s: float = float(island_info.get("scale", 0.28698))
 	return Vector3((float(island_pos[0]) - float(center[0])) * s, 0.0,
 		(float(island_pos[1]) - float(center[1])) * s)
 

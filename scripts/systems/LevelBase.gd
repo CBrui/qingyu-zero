@@ -8,7 +8,12 @@ class_name LevelBase
 ##   2. 击败所有怪物
 ##   3. 拾取所有装备（EquipmentPickup）
 
-const ARENA := 24.0
+## 场地半宽（米）：2026-12-25 比例修正后全岛整体放大 3 倍（原 ±24m → ±72m），
+## 建筑（仓库 ~6.3m、储能主厂房 ~8.9m、母巢 ~17.8m）与 1.9m 机甲的尺寸比例恢复正常。
+const ARENA := 72.0
+## 地图细节（导向光带 / 岸线灯 / 运维艇 / 风机剪影 / 检修平台）相对基准版本的放大倍数，
+## 与地形 / 建筑同比例放大，避免装饰物在放大的岛上看成「玩具」。
+const WORLD_K := 3.0
 
 var region_id: String = ""
 var region: Dictionary = {}
@@ -113,7 +118,7 @@ func _build_environment() -> void:
 	env.ambient_light_energy = 0.55
 	env.fog_enabled = true
 	env.fog_light_color = horizon
-	env.fog_density = 0.004
+	env.fog_density = 0.0013  # 场地放大 3 倍后按同样通透度下调（0.004 / 3）
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	# 泛光：发光道具 / 能量场 / 信标有柔光（SSAO 实测会把天空整体提亮、冲淡区域配色，不启用）
 	env.glow_enabled = true
@@ -129,6 +134,7 @@ func _build_environment() -> void:
 	sun.rotation_degrees = Vector3(-52.0, -35.0, 0.0)
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 220.0  # 场地放大到 ±72m 后阴影仍覆盖视野
 	add_child(sun)
 
 	# 地面碰撞（看不见的平地：玩家 / 敌人行走面，地形与海面只做视觉）
@@ -169,7 +175,7 @@ func _build_environment() -> void:
 # =====================================================================
 
 const SEA_Y := -0.32
-const SEA_SIZE := 260.0
+const SEA_SIZE := 900.0
 const SEA_SHADER := "res://assets/shaders/water.gdshader"
 
 
@@ -487,25 +493,26 @@ func _build_replacement_props(root: Node3D) -> int:
 		var center: Array = c.get("center", [])
 		if center.size() < 2:
 			continue
-		var sz: Array = c.get("size_m", [2.0, 2.0])
-		var w: float = clampf(float(sz[0]), 1.4, 4.2)
-		var d: float = clampf(float(sz[1]), 1.4, 4.2)
+		var k := WORLD_K
+		var sz: Array = c.get("size_m", [2.0 * k, 2.0 * k])
+		var w: float = clampf(float(sz[0]), 1.4 * k, 4.2 * k)
+		var d: float = clampf(float(sz[1]), 1.4 * k, 4.2 * k)
 		var pad := Node3D.new()
 		pad.name = "ServicePad_%s_%d" % [String(c.get("kind", "jet")), n]
 		pad.position = Vector3(float(center[0]), 0.0, float(center[1]))
 		root.add_child(pad)
-		add_box_visual(pad, Vector3(w, 0.16, d), Vector3(0, 0.08, 0), Color(0.21, 0.26, 0.3))
-		add_box_visual(pad, Vector3(w * 0.84, 0.02, d * 0.84), Vector3(0, 0.17, 0), Color(0.3, 0.37, 0.41))
+		add_box_visual(pad, Vector3(w, 0.16 * k, d), Vector3(0, 0.08 * k, 0), Color(0.21, 0.26, 0.3))
+		add_box_visual(pad, Vector3(w * 0.84, 0.02 * k, d * 0.84), Vector3(0, 0.17 * k, 0), Color(0.3, 0.37, 0.41))
 		for sx in [-1.0, 1.0]:
 			for sz2 in [-1.0, 1.0]:
 				var px: float = sx * w * 0.43
 				var pz: float = sz2 * d * 0.43
-				add_cylinder_visual(pad, 0.055, 0.32, Vector3(px, 0.34, pz), Color(0.2, 0.24, 0.28))
-				add_sphere_visual(pad, 0.08, Vector3(px, 0.54, pz), col, 1.7)
-		var bw: float = minf(w * 0.52, 1.15)
-		add_box_visual(pad, Vector3(bw, 0.86, 0.58), Vector3(0, 0.61, 0), Color(0.3, 0.36, 0.42))
-		add_box_visual(pad, Vector3(bw * 0.72, 0.38, 0.04), Vector3(0, 0.75, 0.31), col, 1.3)
-		add_box_visual(pad, Vector3(bw * 0.9, 0.04, 0.66), Vector3(0, 1.06, 0), Color(0.16, 0.22, 0.26))
+				add_cylinder_visual(pad, 0.055 * k, 0.32 * k, Vector3(px, 0.34 * k, pz), Color(0.2, 0.24, 0.28))
+				add_sphere_visual(pad, 0.08 * k, Vector3(px, 0.54 * k, pz), col, 1.7)
+		var bw: float = minf(w * 0.52, 1.15 * k)
+		add_box_visual(pad, Vector3(bw, 0.86 * k, 0.58 * k), Vector3(0, 0.61 * k, 0), Color(0.3, 0.36, 0.42))
+		add_box_visual(pad, Vector3(bw * 0.72, 0.38 * k, 0.04 * k), Vector3(0, 0.75 * k, 0.31 * k), col, 1.3)
+		add_box_visual(pad, Vector3(bw * 0.9, 0.04 * k, 0.66 * k), Vector3(0, 1.06 * k, 0), Color(0.16, 0.22, 0.26))
 		n += 1
 	return n
 
@@ -525,22 +532,23 @@ func _build_guide_marks(root: Node3D) -> int:
 	var from: Vector3 = spawn_points.get("start", Vector3.ZERO)
 	var target := _guide_target()
 	var delta := target - from
+	var k := WORLD_K
 	var dist: float = Vector2(delta.x, delta.z).length()
-	if dist < 2.0:
+	if dist < 2.0 * k:
 		return 0
 	var dir := Vector3(delta.x / dist, 0.0, delta.z / dist)
 	var yaw: float = atan2(dir.x, dir.z)
 	var col := Color(0.3, 0.85, 0.95) if cleared else Color(0.95, 0.68, 0.28)
-	var n: int = mini(int(dist / 1.25), 22)
+	var n: int = mini(int(dist / (1.0 * k)), 30)
 	for i in range(1, n + 1):
 		var p: Vector3 = from + dir * (float(i) * dist / float(n + 1))
-		add_box_visual(root, Vector3(0.32, 0.02, 0.86), Vector3(p.x, 0.045, p.z), col, 1.1, Vector3(0, yaw, 0))
-	var ap: Vector3 = from + dir * 1.7
-	add_box_visual(root, Vector3(0.14, 0.02, 0.78), Vector3(ap.x, 0.055, ap.z), col, 1.3, Vector3(0, yaw, 0))
+		add_box_visual(root, Vector3(0.2 * k, 0.05, 0.56 * k), Vector3(p.x, 0.045, p.z), col, 0.9, Vector3(0, yaw, 0))
+	var ap: Vector3 = from + dir * (1.5 * k)
+	add_box_visual(root, Vector3(0.09 * k, 0.05, 0.5 * k), Vector3(ap.x, 0.05, ap.z), col, 1.1, Vector3(0, yaw, 0))
 	var side := Vector3(dir.z, 0.0, -dir.x)
 	for s in [-1.0, 1.0]:
-		var q: Vector3 = ap - dir * 0.26 + side * (s * 0.2)
-		add_box_visual(root, Vector3(0.12, 0.02, 0.48), Vector3(q.x, 0.055, q.z), col, 1.3, Vector3(0, yaw + s * 0.75, 0))
+		var q: Vector3 = ap - dir * (0.2 * k) + side * (s * 0.15 * k)
+		add_box_visual(root, Vector3(0.08 * k, 0.05, 0.34 * k), Vector3(q.x, 0.05, q.z), col, 1.1, Vector3(0, yaw + s * 0.75, 0))
 	return n + 3
 
 
@@ -550,6 +558,7 @@ func _build_shore_lights(root: Node3D) -> int:
 	if shore.is_empty():
 		return 0
 	var col := _signal_color()
+	var k := WORLD_K
 	var step: int = maxi(1, int(shore.size() / 8))
 	var n := 0
 	for i in range(0, shore.size(), step):
@@ -559,8 +568,8 @@ func _build_shore_lights(root: Node3D) -> int:
 		var p := Vector3(float(b[0]), 0.0, float(b[1]))
 		if absf(p.x) > ARENA - 0.8 or absf(p.z) > ARENA - 0.8:
 			continue
-		add_cylinder_visual(root, 0.05, 0.46, Vector3(p.x, 0.23, p.z), Color(0.2, 0.24, 0.28))
-		add_sphere_visual(root, 0.09, Vector3(p.x, 0.52, p.z), col, 1.9)
+		add_cylinder_visual(root, 0.05 * k, 0.46 * k, Vector3(p.x, 0.23 * k, p.z), Color(0.2, 0.24, 0.28))
+		add_sphere_visual(root, 0.09 * k, Vector3(p.x, 0.52 * k, p.z), col, 1.9)
 		n += 1
 	return n
 
@@ -568,6 +577,7 @@ func _build_shore_lights(root: Node3D) -> int:
 func _build_region_flavor(root: Node3D) -> int:
 	## 4.2 场景美术清单里的地标细节（纯视觉）：运维艇 / 碎裂面板电弧 / 远景风机剪影
 	var n := 0
+	var k := WORLD_K
 	if region_id == "dock":
 		var shore: Array = _collision_data(region_id).get("shore", [])
 		var best: Array = []
@@ -577,39 +587,39 @@ func _build_region_flavor(root: Node3D) -> int:
 		if not best.is_empty():
 			var boat := Node3D.new()
 			boat.name = "ServiceBoat"
-			boat.position = Vector3(float(best[0]), -0.02, float(best[1]) + 1.7)
+			boat.position = Vector3(float(best[0]), -0.02, float(best[1]) + 1.7 * k)
 			root.add_child(boat)
-			add_box_visual(boat, Vector3(2.7, 0.5, 1.1), Vector3(0, 0, 0), Color(0.82, 0.88, 0.9))
-			add_box_visual(boat, Vector3(1.1, 0.55, 0.9), Vector3(-0.35, 0.45, 0), Color(0.2, 0.3, 0.36))
-			add_box_visual(boat, Vector3(0.68, 0.28, 0.04), Vector3(-0.35, 0.5, 0.46), Color(0.4, 0.75, 0.85), 0.9)
-			add_cylinder_visual(boat, 0.04, 1.1, Vector3(0.95, 0.6, 0), Color(0.7, 0.75, 0.78))
-			add_sphere_visual(boat, 0.075, Vector3(0.95, 1.2, 0), _signal_color(), 1.6)
+			add_box_visual(boat, Vector3(2.7 * k, 0.5 * k, 1.1 * k), Vector3(0, 0, 0), Color(0.82, 0.88, 0.9))
+			add_box_visual(boat, Vector3(1.1 * k, 0.55 * k, 0.9 * k), Vector3(-0.35 * k, 0.45 * k, 0), Color(0.2, 0.3, 0.36))
+			add_box_visual(boat, Vector3(0.68 * k, 0.28 * k, 0.04 * k), Vector3(-0.35 * k, 0.5 * k, 0.46 * k), Color(0.4, 0.75, 0.85), 0.9)
+			add_cylinder_visual(boat, 0.04 * k, 1.1 * k, Vector3(0.95 * k, 0.6 * k, 0), Color(0.7, 0.75, 0.78))
+			add_sphere_visual(boat, 0.075 * k, Vector3(0.95 * k, 1.2 * k, 0), _signal_color(), 1.6)
 			n += 1
 	elif region_id == "solar_array":
-		# 碎裂光伏板渗出的不稳定电弧：贴着任务地标放，不凭空猜坐标
+		# 碎裂光伏板渗出的不稳定电弧：贴着任务地标放，不凭空猜坐标（偏移 / 尺寸随场地放大）
 		for s in mission_layout.get("sites", []):
 			var p: Vector3 = _v3(s.get("pos", []))
 			var arc := Node3D.new()
 			arc.name = "BrokenPanelArc"
-			arc.position = p + Vector3(1.5, 0.0, 1.2)
+			arc.position = p + Vector3(1.5 * k, 0.0, 1.2 * k)
 			root.add_child(arc)
-			add_box_visual(arc, Vector3(2.4, 0.12, 1.5), Vector3(0, 0.72, 0), Color(0.1, 0.2, 0.42), 0.2, Vector3(deg_to_rad(-26), 0, 0))
-			add_box_visual(arc, Vector3(0.05, 0.6, 0.05), Vector3(0.3, 1.05, 0), Color(0.55, 0.85, 1.0), 2.2)
-			add_sphere_visual(arc, 0.12, Vector3(0.3, 1.36, 0), Color(0.55, 0.85, 1.0), 2.0)
+			add_box_visual(arc, Vector3(2.4 * k, 0.12 * k, 1.5 * k), Vector3(0, 0.72 * k, 0), Color(0.1, 0.2, 0.42), 0.2, Vector3(deg_to_rad(-26), 0, 0))
+			add_box_visual(arc, Vector3(0.05 * k, 0.6 * k, 0.05 * k), Vector3(0.3 * k, 1.05 * k, 0), Color(0.55, 0.85, 1.0), 2.2)
+			add_sphere_visual(arc, 0.12 * k, Vector3(0.3 * k, 1.36 * k, 0), Color(0.55, 0.85, 1.0), 2.0)
 			n += 1
 	elif region_id == "wind_slope":
-		# 远景风机剪影（纯视觉，不加碰撞，避免与 colliders.json 冲突）
-		for sx in [-18.0, 17.0]:
+		# 远景风机剪影（纯视觉，不加碰撞，避免与 colliders.json 冲突；19m 级风机与场地同比例）
+		for sx in [-18.0 * k, 17.0 * k]:
 			var t := Node3D.new()
 			t.name = "TurbineSilhouette"
-			t.position = Vector3(sx, 0.0, -14.0)
+			t.position = Vector3(sx, 0.0, -14.0 * k)
 			root.add_child(t)
-			add_cylinder_visual(t, 0.22, 6.4, Vector3(0, 3.2, 0), Color(0.8, 0.86, 0.89))
-			add_sphere_visual(t, 0.34, Vector3(0, 6.4, 0), Color(0.3, 0.42, 0.48))
+			add_cylinder_visual(t, 0.22 * k, 6.4 * k, Vector3(0, 3.2 * k, 0), Color(0.8, 0.86, 0.89))
+			add_sphere_visual(t, 0.34 * k, Vector3(0, 6.4 * k, 0), Color(0.3, 0.42, 0.48))
 			for i in 3:
 				var ang: float = TAU * float(i) / 3.0
-				add_box_visual(t, Vector3(0.24, 2.6, 0.06),
-					Vector3(cos(ang) * 1.1, 6.4 + sin(ang) * 1.1, 0.25),
+				add_box_visual(t, Vector3(0.24 * k, 2.6 * k, 0.06 * k),
+					Vector3(cos(ang) * 1.1 * k, 6.4 * k + sin(ang) * 1.1 * k, 0.25 * k),
 					Color(0.88, 0.93, 0.95), 0.0, Vector3(0, 0, ang - PI * 0.5))
 			n += 1
 	return n
