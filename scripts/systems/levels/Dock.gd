@@ -30,4 +30,5 @@ func _on_site_interacted(site_id: String, _player: Node) -> void:
 		"主目标：靠近能源节点，按住 E 修复。",
 		"受击会打断读条；节点附近的怪物会拖慢读条。",
 		"修复完成即开启区域门；任务地标、装备与存档点为可选内容。",
+		"按 M / Tab 打开区域地图，Esc 关闭。",
 	])

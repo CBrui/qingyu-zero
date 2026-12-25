@@ -140,6 +140,21 @@ func _ready() -> void:
 	add_child(_label)
 
 	_build_progress_bar()
+
+	# 实体碰撞：基座 + 立柱（半径 0.75m），玩家不能穿过能源节点
+	var body := StaticBody3D.new()
+	body.name = "NodeBody"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = 0.75
+	cyl.height = 2.6
+	shape.shape = cyl
+	shape.position = Vector3(0, 1.3, 0)
+	body.add_child(shape)
+	add_child(body)
+
 	_apply_visual()
 
 

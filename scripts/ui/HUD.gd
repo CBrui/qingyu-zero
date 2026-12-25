@@ -4,6 +4,8 @@ extends CanvasLayer
 ## 底部武器栏（1–4 切换，Q 快速切换）、技能冷却、交互提示与 Toast
 
 const FONT_PATH := "res://assets/ui/default_font.tres"
+# 无头测试进程没有 global class 缓存，用 preload 常量而非 class_name 引用
+const LevelMapScript := preload("res://scripts/ui/LevelMap.gd")
 
 var hp_bar: ProgressBar
 var hp_label: Label
@@ -35,6 +37,24 @@ var armor_stats: Label
 var boots_title: Label
 var boots_stats: Label
 var _toast_tween: Tween
+# Boss 血条（顶部中央，仅 Boss 存活时显示）
+var boss_panel: PanelContainer
+var boss_name: Label
+var boss_state: Label
+var boss_bar: ProgressBar
+var boss_value: Label
+var boss_fill_style: StyleBoxFlat
+var map_hint_label: Label
+# 区域全局地图（按 M / Tab 打开，打开时暂停游戏）
+var map_layer: Control
+var map_canvas: LevelMapScript
+var map_title: Label
+var map_region: Label
+var map_brief: Label
+var map_goal: Label
+var map_overview: TextureRect
+var map_open: bool = false
+var _map_level: Node = null
 
 
 func _ready() -> void:
@@ -78,6 +98,41 @@ func _ready() -> void:
 	right.add_child(exp_bar)
 	exp_label = _make_label("经验 0 / 100", 18, Color(0.95, 0.92, 0.8))
 	right.add_child(exp_label)
+
+	# ---- 顶部中央：Boss 大血条（污染母巢，进入 Boss 区且存活时显示） ----
+	boss_panel = _make_panel(Vector2(1280 * 0.5 - 260, 10), Vector2(520, 0))
+	boss_panel.name = "BossPanel"
+	boss_panel.visible = false
+	var boss_sb: StyleBoxFlat = boss_panel.get_theme_stylebox("panel")
+	boss_sb.content_margin_top = 7
+	boss_sb.content_margin_bottom = 7
+	root.add_child(boss_panel)
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 2)
+	boss_panel.add_child(bv)
+	var bh := HBoxContainer.new()
+	bh.add_theme_constant_override("separation", 8)
+	bv.add_child(bh)
+	boss_name = _make_label("污染母巢", 20, Color(1.0, 0.72, 0.55))
+	boss_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bh.add_child(boss_name)
+	boss_state = _make_label("过载护盾", 14, Color(1.0, 0.82, 0.62))
+	boss_state.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	bh.add_child(boss_state)
+	boss_bar = _make_bar(Color(0.92, 0.25, 0.22))
+	boss_bar.custom_minimum_size = Vector2(492, 20)
+	boss_fill_style = boss_bar.get_meta("fill_style", null) as StyleBoxFlat
+	bv.add_child(boss_bar)
+	boss_value = _make_label("生命 0 / 0", 13, Color(1.0, 0.9, 0.88))
+	boss_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	bv.add_child(boss_value)
+
+	# ---- 右下角：区域地图入口提示 ----
+	map_hint_label = _make_label("按 M 打开区域地图", 15, Color(0.62, 0.82, 0.92))
+	map_hint_label.position = Vector2(1280 - 190, 692)
+	map_hint_label.size = Vector2(170, 22)
+	map_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	root.add_child(map_hint_label)
 
 	# ---- 右侧：属性面板 ----
 	var panel := _make_panel(Vector2(1280 - 262, 132), Vector2(240, 0))
@@ -178,6 +233,70 @@ func _ready() -> void:
 	root.add_child(weapon_bar)
 	_rebuild_weapon_bar()
 
+	# ---- 区域全局地图（M / Tab 打开；打开时暂停游戏） ----
+	map_layer = Control.new()
+	map_layer.name = "MapLayer"
+	map_layer.visible = false
+	map_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(map_layer)
+	map_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.04, 0.07, 0.93)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_layer.add_child(dim)
+	map_canvas = LevelMapScript.new()
+	map_canvas.name = "MapCanvas"
+	map_canvas.position = Vector2(40, 58)
+	map_layer.add_child(map_canvas)
+	var side := _make_panel(Vector2(668, 34), Vector2(574, 0))
+	map_layer.add_child(side)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 5)
+	side.add_child(sv)
+	map_title = _make_label("区域地图", 22, Color(0.6, 0.92, 1.0))
+	sv.add_child(map_title)
+	map_region = _make_label("", 21, Color(1.0, 0.9, 0.55))
+	sv.add_child(map_region)
+	map_brief = _make_label("", 15, Color(0.86, 0.9, 0.94))
+	map_brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	map_brief.custom_minimum_size = Vector2(540, 0)
+	sv.add_child(map_brief)
+	map_goal = _make_label("", 16, Color(1.0, 0.86, 0.35))
+	map_goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	map_goal.custom_minimum_size = Vector2(540, 0)
+	sv.add_child(map_goal)
+	var legend_title := _make_label("图例", 15, Color(0.6, 0.85, 0.95))
+	sv.add_child(legend_title)
+	var legend := GridContainer.new()
+	legend.columns = 2
+	legend.add_theme_constant_override("h_separation", 16)
+	legend.add_theme_constant_override("v_separation", 1)
+	sv.add_child(legend)
+	for item in [
+		["● 当前任务目标（数字＝步骤）", Color(1.0, 0.84, 0.25)],
+		["√ 已完成地标", Color(0.42, 0.95, 0.62)],
+		["● 玩家（箭头＝朝向）", Color(0.35, 0.95, 1.0)],
+		["● 怪物 / 母巢 Boss", Color(0.95, 0.3, 0.3)],
+		["■ 能源节点", Color(1.0, 0.55, 0.2)],
+		["◆ 装备拾取", Color(0.45, 0.78, 1.0)],
+		["▲ 信标 / 存档点", Color(0.55, 0.92, 1.0)],
+		["▣ 区域门", Color(0.4, 0.95, 0.72)],
+	]:
+		var ll := _make_label(String(item[0]), 14, item[1])
+		ll.custom_minimum_size = Vector2(250, 0)
+		legend.add_child(ll)
+	var ov_title := _make_label("整岛 5 区位置（高亮为本区）", 14, Color(0.6, 0.85, 0.95))
+	sv.add_child(ov_title)
+	map_overview = TextureRect.new()
+	map_overview.custom_minimum_size = Vector2(420, 291)
+	map_overview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	map_overview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	map_overview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sv.add_child(map_overview)
+	var map_hint := _make_label("M / Tab / Esc 关闭　·　上 = 北（-Z）　·　打开时游戏暂停", 14, Color(0.62, 0.8, 0.9))
+	sv.add_child(map_hint)
+
 	# ---- 信号 ----
 	GameState.hp_changed.connect(_on_hp_changed)
 	GameState.energy_changed.connect(_on_energy_changed)
@@ -222,6 +341,7 @@ func _make_bar(color: Color) -> ProgressBar:
 	fill.set_corner_radius_all(4)
 	bar.add_theme_stylebox_override("background", bg)
 	bar.add_theme_stylebox_override("fill", fill)
+	bar.set_meta("fill_style", fill)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return bar
 
@@ -260,6 +380,131 @@ func _process(_delta: float) -> void:
 	else:
 		skill_label.text = "净化脉冲 [K]　就绪（消耗 %d 能量）" % int(cost)
 	_update_objectives()
+	_update_boss_bar()
+	if map_open:
+		var main_now := get_tree().get_first_node_in_group("main")
+		var lvl_now: Node = main_now.get("current_level") if main_now != null else null
+		if lvl_now == null or not is_instance_valid(lvl_now) or lvl_now != _map_level:
+			close_map()
+		else:
+			_render_map_goal(lvl_now)
+
+
+# =====================================================================
+# 区域全局地图（M / Tab 开关）
+# =====================================================================
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var ke := event as InputEventKey
+	if not ke.pressed or ke.echo:
+		return
+	var is_map_key: bool = ke.keycode == KEY_M or ke.physical_keycode == KEY_M or ke.keycode == KEY_TAB or ke.physical_keycode == KEY_TAB
+	if is_map_key:
+		if map_open:
+			close_map()
+			get_viewport().set_input_as_handled()
+		elif not GameState.ui_blocked and not GameState.game_over and not GameState.victory:
+			open_map()
+			get_viewport().set_input_as_handled()
+	elif map_open and (ke.keycode == KEY_ESCAPE or ke.physical_keycode == KEY_ESCAPE):
+		close_map()
+		get_viewport().set_input_as_handled()
+
+
+func is_map_open() -> bool:
+	return map_open
+
+
+func toggle_map() -> void:
+	if map_open:
+		close_map()
+	else:
+		open_map()
+
+
+func open_map() -> void:
+	if map_open or GameState.ui_blocked or GameState.game_over or GameState.victory:
+		return
+	var main := get_tree().get_first_node_in_group("main")
+	if main == null:
+		return
+	var lvl: Node = main.get("current_level")
+	if lvl == null or not is_instance_valid(lvl):
+		return
+	var rid := String(lvl.get("region_id"))
+	map_canvas.setup(rid)
+	map_canvas.level = lvl
+	var md: Dictionary = GameState.mission_data(rid)
+	map_title.text = "区域地图 · %s" % String(md.get("title", ""))
+	map_region.text = "「%s」　全场 ±72m（144×144m）" % GameState.region_name(rid)
+	map_brief.text = String(md.get("brief", ""))
+	map_overview.texture = map_canvas.overview_texture
+	map_layer.visible = true
+	map_open = true
+	_map_level = lvl
+	GameState.ui_blocked = true
+	GameState.prompt_text = ""
+	_render_map_goal(lvl)
+
+
+func close_map() -> void:
+	if not map_open:
+		return
+	map_open = false
+	_map_level = null
+	map_layer.visible = false
+	GameState.ui_blocked = false
+
+
+func _render_map_goal(lvl: Node) -> void:
+	if lvl == null or not is_instance_valid(lvl) or not lvl.has_method("get_objectives"):
+		return
+	var o: Dictionary = lvl.get_objectives()
+	var missions: Array = o.get("missions", [])
+	var active_line := ""
+	var done_n := 0
+	for m in missions:
+		if bool(m.get("done", false)):
+			done_n += 1
+		elif active_line == "" and bool(m.get("active", false)):
+			active_line = String(m.get("label", ""))
+			var pos: Array = m.get("pos", [])
+			if pos.size() >= 2:
+				var hint := _direction_hint(o.get("player_pos", []), pos)
+				if hint != "":
+					active_line += "　（%s）" % hint
+	var ready_txt := "\n区域已净化 → 前往区域门" if bool(o.get("ready", false)) else ""
+	map_goal.text = "当前目标：%s\n任务进度：%d / %d%s" % [active_line if active_line != "" else "全部完成", done_n, missions.size(), ready_txt]
+
+
+func _update_boss_bar() -> void:
+	## Boss 大血条：Boss 存活时显示，随受伤实时缩短；护盾期紫色、暴露期红色
+	var boss: Node = null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e) and String(e.get("enemy_id")) == "nest_boss" and not bool(e.get("dead")):
+			boss = e
+			break
+	if boss == null:
+		if boss_panel.visible:
+			boss_panel.visible = false
+		return
+	boss_panel.visible = true
+	var max_hp: float = maxf(float(boss.get("max_hp")), 1.0)
+	var hp: float = clampf(float(boss.get("hp")), 0.0, max_hp)
+	boss_bar.max_value = max_hp
+	boss_bar.value = hp
+	boss_value.text = "生命  %d / %d" % [int(ceil(hp)), int(round(max_hp))]
+	var st := String(boss.get("state"))
+	if st == "SHIELDED":
+		boss_state.text = "过载护盾 · 击破 3 个泄能节点"
+		if boss_fill_style != null:
+			boss_fill_style.bg_color = Color(0.70, 0.38, 0.82)
+	else:
+		boss_state.text = "核心暴露 · 全力输出"
+		if boss_fill_style != null:
+			boss_fill_style.bg_color = Color(0.92, 0.25, 0.22)
 
 
 func _update_objectives() -> void:
