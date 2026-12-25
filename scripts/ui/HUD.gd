@@ -4,6 +4,8 @@ extends CanvasLayer
 ## 底部武器栏（1–4 切换，Q 快速切换）、技能冷却、交互提示与 Toast
 
 const FONT_PATH := "res://assets/ui/default_font.tres"
+# 无头测试进程没有 global class 缓存，用 preload 常量而非 class_name 引用
+const LevelMapScript := preload("res://scripts/ui/LevelMap.gd")
 
 var hp_bar: ProgressBar
 var hp_label: Label
@@ -46,7 +48,7 @@ var boss_fill_style: StyleBoxFlat
 var map_hint_label: Label
 # 区域全局地图（按 M / Tab 打开，打开时暂停游戏）
 var map_layer: Control
-var map_canvas: LevelMap
+var map_canvas: LevelMapScript
 var map_title: Label
 var map_region: Label
 var map_brief: Label
@@ -241,7 +243,7 @@ func _ready() -> void:
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	map_layer.add_child(dim)
-	map_canvas = LevelMap.new()
+	map_canvas = LevelMapScript.new()
 	map_canvas.name = "MapCanvas"
 	map_canvas.position = Vector2(40, 58)
 	map_layer.add_child(map_canvas)
