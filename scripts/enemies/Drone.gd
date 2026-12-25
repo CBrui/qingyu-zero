@@ -40,7 +40,7 @@ func _physics_process(delta: float) -> void:
 	attack_cd = max(0.0, attack_cd - delta)
 
 	var d: float = dist_to_player()
-	var detect_range: float = float(params.get("detect_range", 10.0))
+	var detect_range: float = aggro_range(float(params.get("detect_range", 10.0)))
 	var attack_range: float = float(params.get("attack_range", 2.2))
 	var dir: Vector3 = dir_to_player()
 

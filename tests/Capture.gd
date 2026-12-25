@@ -16,15 +16,18 @@ func _ready() -> void:
 		_main.dialog.close()
 	await _wait(12)
 	await _shot("02_dock")
-	# 能源节点 + 区域目标面板：重启前 / 重启后
+	# 能源节点 + 任务目标面板：修复前 / 读条中 / 修复后
 	var p0: Node3D = _main.current_level.player
-	p0.global_position = Vector3(12, 0.05, 4.2)
+	var dock_node: Node3D = _main.current_level.power_node
+	p0.global_position = dock_node.global_position + Vector3(0, 0.05, 1.5)
 	await _wait(28)
 	await _shot("06_objective_before")
-	# 任务链：先完成码头调度塔简报，再重启配电节点，才能看到净化后的目标面板
-	GameState.complete_site("dock_briefing")
-	_main.current_level._check_ready()
-	_main.current_level.power_node.interact(p0)
+	dock_node.repair_time = 0.4
+	Input.action_press("interact")
+	await _wait(10)
+	await _shot("06b_repairing")
+	await _wait(90)
+	Input.action_release("interact")
 	await _wait(26)
 	await _shot("07_objective_after")
 	# 展示武器栏与当前装备面板（护甲 + 三把武器，切到 2 号脉冲电刃）

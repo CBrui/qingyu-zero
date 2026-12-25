@@ -95,7 +95,7 @@ func get_prompt() -> String:
 	if level.mission_system.is_done(site_id):
 		return ""
 	if not level.mission_system.is_active(site_id):
-		return "「%s」· 先完成当前任务：%s" % [site_name, level.mission_system.active_label()]
+		return "%s · 先完成：%s" % [site_name, level.mission_system.active_label()]
 	var verb: String = "校准" if kind == "survey" else "读取"
 	return "按 E %s · %s" % [verb, site_name]
 
@@ -107,7 +107,7 @@ func interact(_player: Node) -> void:
 		GameState.toast("「%s」已校准" % site_name)
 		return
 	if not level.mission_system.is_active(site_id):
-		GameState.toast("先完成当前任务：%s" % level.mission_system.active_label())
+		GameState.toast("先完成：%s" % level.mission_system.active_label())
 		return
 	AudioManager.play_sfx_global("powerup", -3.0)
 	level.complete_mission_site(site_id, self)

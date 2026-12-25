@@ -18,19 +18,20 @@
 
 - 引擎 Godot 4.8（Forward+）：**玩家机甲「青鸾-07」已换成真机模型** `assets/models/player/humanoid_mecha_rigged.glb`（9.5 万面 / 24 材质，原始 2.5m；**已用 Blender 4.2 + `tools/rig_mecha.py` 绑定 16 根人形骨骼**，带 skin 导出，源文件 `humanoid_mecha.glb` 保留；按机甲身高 `PLAYER_HEIGHT=1.9m`（仅比 1.75m 正常人类略高一点）换算局部缩放 0.76、转 180° 对齐前方 -Z，右手挂程序化武器；模型缺失时自动退回灰盒胶囊）；怪物 / 道具仍用基础几何体 + 发光材质搭灰盒；5 个关卡的场景地形是**按地形切分的真实岛屿模型**（`assets/models/island/regions/`），配色遵循「污染 vs 净化」（青蓝净化区 / 暗红锈橙污染区 / 金色可拾取）。
 - 大地图地形：整座岛屿模型按地形切成 5 个区域（码头 / 光伏 / 风电 / 储能 / 岛心），每关由 `LevelBase._build_island_terrain()` 自动加载本区那一片。**全岛统一缩放 0.28698**（= 0.09566 × 3.0，2026-12-25 比例修正整体放大 3 倍；同一座岛同一比例，建筑与 1.9m 的机甲比例一致：仓库调度大厅约 6.3m、储能主厂房约 8.9m、母巢约 17.8m，人站在仓库前约到 1/3 高）：整岛 549×398m，陆地世界尺寸码头 144×66m、光伏 189×90m、风电 216×87m、储能 207×195m、岛心 144×144m，场地 ±72m（144×144m），场地四周是海面；陆地中心对到场地中央，陆地面（`regions_meta.json` 的 `ground_y`）对齐到 y=0，与玩家平地碰撞面一致；各关出生点、怪物、装备、能源节点、区域门坐标都按陆地占据图实测摆放（不压建筑、不落海）。场地边界只保留碰撞（不画灰墙，避免横切岛屿）。工具：`tools/slice_island.py`（切区）+ `tools/island_meta.py`（算陆地包围盒 / 统一缩放 / ground_y）。原始 881MB 整岛模型不入库，只入库切好的 5 个区域 GLB，约 87MB。
-- **地形碰撞体积**：地形模型本身只做视觉，碰撞由 `tools/island_collision.py` 从区域 GLB 栅格化生成 `assets/models/island/regions/colliders.json`，`LevelBase._build_island_collision()` 读它生成 `IslandCollision`（碰撞层 1）：**障碍盒**（建筑 / 平台 / 太阳能板 / 岩石 / 陡坡，**0.5m 网格**合并成轴对齐矩形，高度取该处最高点，并**四周外扩 0.25m** 避免盒子缩进建筑内部；码头 234 / 光伏 119 / 风电 83 / 储能 395 / 岛心 244 个）＋ **岸线围墙**（陆地边缘一圈 0.8m 厚、3m 高的隐形墙，挡住玩家 / 敌人走进海里；码头 263 / 光伏 215 / 风电 200 / 储能 248 / 岛心 410 段）。玩家 / 敌人都会被建筑挡住、不能穿墙；**能源节点 `PowerNode` 也补了圆柱碰撞体**（半径 0.75m、高 2.6m），不能再穿过节点；碰撞层约定不变（1 世界 / 2 玩家 / 4 敌人 / 8 受击盒）。2026-12-25 防穿模：机甲胶囊半径 0.48→0.60（肩宽 1.21m 的一半）、右臂工具待机角 15°→55°（斜持身前，贴墙不戳进墙）。
+- **地形碰撞体积**：地形模型本身只做视觉，碰撞由 `tools/island_collision.py` 从区域 GLB 栅格化生成 `assets/models/island/regions/colliders.json`，`LevelBase._build_island_collision()` 读它生成 `IslandCollision`（碰撞层 1）：**障碍盒**（建筑 / 平台 / 太阳能板 / 岩石 / 陡坡，0.5m 网格合并并四周外扩 0.25m；码头 234 / 光伏 119 / 风电 83 / 储能 395 / 岛心 244 个）＋ **岸线围墙**（陆地边缘一圈 0.8m 厚、3m 高的隐形墙；码头 263 / 光伏 215 / 风电 200 / 储能 248 / 岛心 410 段）。玩家 / 敌人都会被建筑挡住、不能穿墙；**能源节点也补充了圆柱碰撞体**（半径 0.75m、高 2.6m）；碰撞层约定不变（1 世界 / 2 玩家 / 4 敌人 / 8 受击盒）。
 - **场景细节**：程序化天空（天顶 = 区域主色、地平线 = 压暗的雾色）＋ 动态海面（`assets/shaders/water.gdshader`：程序化波浪法线、深浅渐变、波峰闪光，颜色按区域配色；`storage_core` 模型自带的平铺水面也换成同一材质）；地形开启投影（建筑 / 山体投下阴影）；泛光（发光道具 / 能量场 / 信标柔光）；区域门改成「两侧金属立柱 + 半透明能量场」（`gate_field.gdshader` 扫描光带：锁定橙红、开启收起并转青色，`add_gate` 的两侧墙按门位置对齐到场地边界）。
 - **地图素材合规与地图细节（按故事背景校核）**：创意设计文档「二、故事背景」里青屿是 2048 年的国家级「零碳示范岛」——海上风电、潮汐发电、屋顶光伏与梯次储能组成微电网，「岛上几乎看不到烟囱与燃油车」，灾变后划为封锁区；玩家是驾驶检修机甲「青鸾-07」的能源修复工程师，**设定里没有任何军用飞行器**，4.2 场景美术清单也没有。用户提供的 3d66 整岛素材却夹带了一整套机场资产（喷气战斗机、四发螺旋桨运输机、直升机编队），切图时被一起烘焙进地形 GLB。按 `tools/island_assets.py` 的材质名单从 5 个 region GLB 剔除 **41 个 primitive / 638175 三角形（6 处物件簇）**，地形体积 **73.5 → 25.2 MB**；`tools/slice_island.py` 同步同一份名单，以后重切整岛不会把军机带回来。剔除后重算 `colliders.json` / `land_grid.json`，`LevelBase._build_map_details()` 读 `cleanup_report.json` 在军机原位补上**能源检修平台 / 储能柜**，再加出生点→首任务的**导向光带 + 地面箭头**、**岸线警示灯**（污染橙 / 净化青）、码头**运维艇**、光伏碎裂电弧、风电远景风机剪影，呼应 4.1 二元色彩叙事与 4.2「地图可读性」。全部是纯视觉节点、无碰撞体，不破坏 BFS 点位校核。
 - 数据驱动：怪物、装备、升级、区域全部读 `data/*.json`，改数值不用动代码。
 - 武器系统：4 把武器（标准电能工具 / 脉冲电刃 / 过载电矛 / 净化重锤），`1`–`4` 选槽位、`Q` 快速切换；HUD 右侧「当前装备」面板实时显示武器 / 盔甲 / 靴子属性，底部武器栏高亮当前槽位。
-- 所有敌人（3 种普通怪 + Boss + 3 个泄能节点）头顶均有跟随相机朝向的血条，受伤即时缩短，死亡自动隐藏；**Boss 额外有 HUD 顶部中央的大血条**（`boss_panel`：名称「污染母巢」、状态「过载护盾 · 击破 3 个泄能节点」/「核心暴露 · 全力输出」、生命数值 600/600、紫色护盾/红色暴露配色随阶段切换，Boss 死亡或缺席自动隐藏），头顶血条同时加宽加粗到 4.8m × 0.42m。
-- **每关区域全局地图（`M` / `Tab` 打开，`Esc` 关闭，打开时暂停游戏）**：由 `tools/gen_level_maps.py` 从 `land_grid.json` / `colliders.json` / `regions_meta.json` 生成 10 张贴图（`assets/ui/maps/<区域>.png` 720×720 精确地图 + `overview_<区域>.png` 520×360 五区缩略图，高亮本区）；`scripts/ui/LevelMap.gd` 实时绘制玩家（朝向箭头 +「你」）、当前任务目标（黄色编号圈，已完成打 √、待办灰色）、怪物、Boss 母巢、能源节点、泄能节点、装备、信标、区域门；右侧面板显示区域名、场地尺寸、简介、当前目标方位距离、任务进度、图例与整岛缩略图；HUD 右下角常驻「按 M 打开区域地图」提示。
-- **人物与道具比例（人类尺度，2026-12-25 比例修正）**：角色 / 敌人 / 道具全部保持 **1:1 米制**（`BODY_SCALE` / `MODEL_SCALE` = 1.0）：机甲（真机模型）高 **1.9m**（只比 1.75m 正常人类略高一点）、无人机 / 浮游体约 1.5m、电容兽约 1.9m、Boss 约 3.3m；信标 / 能源节点 / 终端 / 拾取物 / 区域门（6.0×4.4m）同尺度。碰撞模型同步：玩家胶囊 **0.60×1.85**（半径按肩宽 1.21m 的一半，中心 0.925）、无人机碰撞 0.4×1.2 / 受击盒 0.85、攻击判定半径 1.45；交互半径 2.8–2.9m、净化脉冲 4.6m、冲刺 4.0m、相机 (0,6.4,8.8)（远景裁剪 360m）、敌人侦测 / 攻击 / 重砸 / 污染波范围保持人类尺度（见 `data/enemies.json`、`data/level_up.json`）。地图细节（导向光带 / 岸线警示灯 / 检修平台 / 运维艇 / 风机剪影 / 碎裂电弧）随全岛同比例放大 3 倍（`LevelBase.WORLD_K`），雾密度 0.004→0.0013、海面 260→900m、阴影距离 220m 同步适配大场地。
-- **人物动作（骨骼 + 程序化双层）**：`scripts/player/MechaAnimator.gd` + `tests/ActionCapture.tscn` + `tools/rig_mecha.py`。模型已绑定 16 根人形骨骼（刚性权重，机械件不弯折），动画器按状态同时驱动两层：**骨骼层**——`run` 双腿反相摆动 + 屈膝、双臂反相摆，`dash` 后蹬，`attack` 右臂前挥 + 胸椎扭转，`hit` 张臂，`death` 松垂；**整体层**——待机呼吸、步频起伏 / 侧摆 / 前倾、冲刺俯冲 + 双推进器尾焰、受击后仰、死亡侧倒。只写 `visual.position.y / rotation.x / rotation.z`、`MechaModel.rotation.y`、`weapon_pivot.position` 与骨骼姿态，**不碰** PlayerController 负责的朝向、闪白缩放、挥击窗口与身高换算；六种姿态实机截图见 `.workbuddy/screenshots/action_*.png`。无骨骼时骨骼层自动跳过（保留程序化兜底）。
-- **整岛任务地图 + 任务链（重新设计的任务）**：以用户提供的**整张岛屿模型**为真相源，新增 `data/missions.json` —— 每个点位同时记录整岛模型坐标（`island_pos`，同一张全岛图）与关卡局部米制坐标（`pos`），换算见 `tools/mission_map.py`；五区共 **20 步任务链 / 9 处任务地标**，按真实地貌重新分配：码头调度塔简报、光伏西块→中部→东块三处汇流箱、风电北坡/东端风机基座、储能站「盖娅」日志与储能舱列阵、岛心母巢外环锚点。**任务按顺序推进**：只有当前地标可交互（`MissionSite` 按 E 校准），清怪 / 拾装备 / 重启节点 / 击败 Boss 等计数型目标允许提前达成、轮到时自动结算；全部完成才净化区域、开启区域门。关卡不再硬编码点位，统一由 `LevelBase._apply_mission_layout()` 读数据生成。总览图与坐标表见 [`docs/全岛任务地图.md`](docs/全岛任务地图.md)。
+- 所有敌人（3 种普通怪 + Boss + 3 个泄能节点）头顶均有跟随相机朝向的血条，受伤即时缩短，死亡自动隐藏；**Boss 额外有 HUD 顶部大血条**（名称 / 阶段状态 / 生命数值，死亡或缺席自动隐藏）。
+- **每关区域全局地图**：`M` / `Tab` 打开、`Esc` 关闭（打开时暂停）；`LevelMap.gd` 实时显示玩家朝向、任务目标、怪物、Boss、能源节点、装备、信标与区域门，右侧为任务进度、方位距离与整岛缩略图。
+- **人物动作（骨骼 + 程序化双层）**：`scripts/player/MechaAnimator.gd` + `tests/ActionCapture.tscn` + `tools/rig_mecha.py`。模型已用 Blender 4.2 绑定 16 根人形骨骼（刚性权重，机械件不弯折），动画器按状态同时驱动两层：**骨骼层**——`run` 双腿反相摆动 + 屈膝、双臂反相摆，`dash` 后蹬，`attack` 右臂前挥 + 胸椎扭转，`hit` 张臂，`death` 松垂；**整体层**——待机呼吸、步频起伏 / 侧摆 / 前倾、冲刺俯冲 + 双推进器尾焰、受击后仰、死亡侧倒。只写 `visual.position.y / rotation.x / rotation.z`、`MechaModel.rotation.y`、`weapon_pivot.position` 与骨骼姿态，**不碰** PlayerController 负责的朝向、闪白缩放、挥击窗口与身高换算；六种姿态实机截图见 `.workbuddy/screenshots/action_*.png`。无骨骼时骨骼层自动跳过。
+- **命中反馈分层（打击感）**：无人机 / 泄能节点 → 金属脆响 + 火花；污染浮游体 / 暴露母巢 → 湿润砍肉声 + 绿色溅射 + 明显挤压；过载电容兽 → 重击闷响 + 装甲金属音 + 橙色火花 + 冲击环。命中同时附带击退、受击形变与镜头震动，并随武器重量、暴击与伤害放大。
+- **人物与道具比例（人类尺度，2026-12-25 比例修正）**：角色 / 敌人 / 道具全部保持 **1:1 米制**（`BODY_SCALE` / `MODEL_SCALE` = 1.0）：机甲（真机模型）高 **1.9m**（只比 1.75m 正常人类略高一点）、无人机 / 浮游体约 1.5m、电容兽约 1.9m、Boss 约 3.3m；信标 / 能源节点 / 终端 / 拾取物 / 区域门（6.0×4.4m）同尺度。碰撞模型同步：玩家胶囊 0.60×1.85（中心 0.925，半径按肩宽 1.21m 的一半，防穿模）、无人机碰撞 0.4×1.2 / 受击盒 0.85、攻击判定半径 1.45；交互半径 2.8–2.9m、净化脉冲 4.6m、冲刺 4.0m、相机 (0,6.4,8.8)（远景裁剪 360m）、敌人侦测 / 攻击 / 重砸 / 污染波范围保持人类尺度（见 `data/enemies.json`、`data/level_up.json`）。地图细节（导向光带 / 岸线警示灯 / 检修平台 / 运维艇 / 风机剪影 / 碎裂电弧）随全岛同比例放大 3 倍（`LevelBase.WORLD_K`），雾密度 0.004→0.0013、海面 260→900m、阴影距离 220m 同步适配大场地。
+- **整岛任务地图 + 任务链（重新设计的任务）**：以用户提供的**整张岛屿模型**为真相源，新增 `data/missions.json` —— 每个点位同时记录整岛模型坐标（`island_pos`，同一张全岛图）与关卡局部米制坐标（`pos`），换算见 `tools/mission_map.py`；五区共 **20 步任务链 / 9 处任务地标**，按真实地貌重新分配：码头调度塔简报、光伏西块→中部→东块三处汇流箱、风电北坡/东端风机基座、储能站「盖娅」日志与储能舱列阵、岛心母巢外环锚点。**修复能源节点 / 平息污染母巢是主目标**；地标校准、清怪、回收装备为可选目标，按顺序提示并允许提前达成。关卡点位统一由 `LevelBase._apply_mission_layout()` 读数据生成。总览图与坐标表见 [`docs/全岛任务地图.md`](docs/全岛任务地图.md)。
 - **音效与 BGM（全量版）**：`addons/qingyu_audio` 场景感知音频包（Kenney CC0）——7 个音效包 35 个逻辑音效 / 106 个变体 + 8 首 BGM，`AudioManager` 按真实度加权随机挑变体并避免连续重复；`AudioAutoWire` 自动接线按钮点击音；按区域切 explore / combat / boss，主区域净化后切回 explore，死亡切 gameover，结局切 contaminated；已接线事件：武器挥击（按武器变调）、命中材质（金属 / 软质 / 重击 / 护盾）、玩家受击、冲刺推进器、无人机电击、浮游体射击、电容兽蓄力低吼与重砸、Boss 污染波 / 召唤 / 护盾命中 / 破碎 / 重置、净化脉冲、升级 / 拾取装备 / 重启节点、芯片 / 区域门、脚步循环。
-- **进入下一关**：本区任务链全部完成才净化、区域门才开启；原三项条件（重启能源节点、击败所有怪物、拾取所有装备）仍是任务链中的步骤。左侧「区域目标」面板上半部是**动态任务清单**（当前任务 ▶ 高亮 + 方位距离，√ 已完成、· 待办），下半部保留三条件汇总（`×/√ 重启能源节点`、`击败所有怪物 1/3`、`拾取所有装备 0/1`）。
-- 自动化测试 313 项全过：伤害公式、升级曲线、装备与武器加成、武器切换、HUD 实时属性、区域解锁、掉落、关卡生成、人物碰撞、体型与碰撞模型（1.9m 机甲尺度：玩家胶囊 0.60×1.85 / 敌人碰撞与受击盒 / 交互半径 2.9m）、**地形碰撞**（障碍盒与岸线墙数量 / 玩家被建筑挡住且贴墙武器刃尖不戳墙 / 被岸线挡住不落海 / 开阔地畅通 / 五关玩法点位不在障碍盒内且在场地边界内）、**场景细节**（动态海水着色器 / 程序化天空 / 模型水面材质替换 / 区域门能量场开启后收起）、**地图素材合规与地图细节**（军机剔除报告 / 原位检修平台 / 导向光带与箭头 / 岸线警示灯 / 装饰不参与碰撞）、通行条件与区域目标面板、**整岛任务地图**（5 区 / 20 步任务链 / 9 处地标、整岛↔局部坐标换算、点位在真实陆地栅格且不压建筑、与 regions.json 编成一致）、**任务链顺序推进**（越序交互无效、当前地标按 E 完成、HUD 动态清单高亮）、重进已净化区不刷怪、Hitbox 命中、区域净化与门解锁、芯片拾取、死亡重试、信标传送、Boss 三节点破盾、敌人头顶血条（泄能节点）、**Boss 顶部大血条**（名称 / 数值 / 状态随护盾-暴露切换 / 死后隐藏 / 头顶条尺寸）、**区域全局地图**（M / Tab 开关、暂停、贴图加载、坐标换算、目标文案、关闭恢复）、结局、**玩家六种动作姿态**（idle / run / dash / attack / hit / death 状态机、双推进器尾焰、上身扭转与武器前刺、死亡侧倒）、**骨骼驱动**（Skeleton3D 16 根骨骼、run 双腿反相摆动、attack 右臂前挥）。
+- **主目标与 HUD**：本区主目标（按住 E 读条修复能源节点 / Boss 区平息污染母巢）完成即净化并开启区域门。左侧「任务目标」面板精简为：主目标进度、当前可选任务（带方位距离）、装备回收进度、威胁数量与近身干扰。受击打断（损失 15%、锁定 1 秒）、松手衰减 12%/秒；节点附近每只存活怪物使读条耗时 +20%（上限 +80%）；修复期间周期增援，完成后刷撤离波。
+- 自动化测试 358 项全过：伤害公式、升级曲线、装备与武器加成、武器切换、HUD 实时属性、区域解锁、掉落、关卡生成、人物碰撞、体型与碰撞模型（1.9m 机甲尺度：玩家胶囊 0.60×1.85 / 敌人碰撞与受击盒 / 交互半径 2.9m）、**地形碰撞**（障碍盒数量 / 玩家被建筑挡住 / 被岸线挡住不落海 / 开阔地畅通 / 五关玩法点位不在障碍盒内且在场地边界内）、**场景细节**（动态海水着色器 / 程序化天空 / 模型水面材质替换 / 区域门能量场开启后收起）、**地图素材合规与地图细节**（军机剔除报告 / 原位检修平台 / 导向光带与箭头 / 岸线警示灯 / 装饰不参与碰撞）、**DRG 式修复流程**（读条 / 受击打断 / 近身干扰 / 增援 / 只修复通关 / 只清怪不通关）、**分层命中反馈**（无人机金属打铁 / 浮游体砍肉 / 电容兽重甲）、**区域全局地图 / Boss 大血条 / 玩家六种动作姿态** 与任务目标面板、**整岛任务地图**（5 区 / 20 步任务链 / 9 处地标、整岛↔局部坐标换算、点位在真实陆地栅格且不压建筑、与 regions.json 编成一致）、**任务链顺序推进**（越序交互无效、当前地标按 E 完成、HUD 可选任务提示）、重进已净化区不刷怪、Hitbox 命中、区域门解锁、芯片拾取、死亡重试、信标传送、Boss 三节点破盾、敌人头顶血条（含泄能节点）、结局。
 
 **运行**
 
@@ -38,11 +39,13 @@
 # 用编辑器打开（或 Godot 4.8 导入工程后按 F5）
 godot --path .
 
-# 无头自动化测试（313 项）
+# 无头自动化测试（358 项）
 godot --headless --path . res://tests/TestRunner.tscn
 ```
 
-**操作**：`W A S D` 移动 · `Shift` 冲刺（耗能）· `J` 普通攻击 · `K` 净化脉冲（30 能量，范围伤害）· `E` 交互 / 翻页 · `1`–`4` 切换武器 · `Q` 快速切换上一把武器 · `M` / `Tab` 打开或关闭区域全局地图（`Esc` 关闭）。
+**操作**：`W A S D` 移动 · `Shift` 冲刺（耗能）· `J` 普通攻击 · `K` 净化脉冲（30 能量，范围伤害）· **按住 `E` 修复能源节点** / 交互翻页 · `1`–`4` 切换武器 · `Q` 快速切换上一把武器 · `M` / `Tab` 打开区域地图（`Esc` 关闭）。
+
+**一局流程**：进入区域 → 修复能源节点（按住 `E` 读条）→ 受击打断后继续读条 → 修复完成开启区域门 → 前往下一区。任务地标、清怪、装备回收为可选目标。
 
 **初版对照技术文档**
 
@@ -55,13 +58,13 @@ godot --headless --path . res://tests/TestRunner.tscn
 | 2.4 Boss 破盾 | `NestBoss.gd` + `EnergyNode.gd` | SHIELDED → EXPOSED → PHASE_RESET → DEFEATED；66% / 33% 重新护盾 |
 | 2.5 升级 | `GameState.add_exp()` | 曲线与增量读 `level_up.json`，升级回满 |
 | 2.6 装备 / 武器 | `EquipmentSystem.gd` · `GameState.select_weapon_slot()` | 护甲 / 靴子常驻加成；4 把可切换武器（攻击加成、攻速、范围、电弧 AOE），武器加成只算当前一把，`1`–`4` / `Q` 切换 |
-| 2.7 关卡连接 | `RegionGate.gd` / `Beacon.gd` / `PowerNode.gd` / `MissionSystem.gd` | 进入下一关需本区任务链全部完成（含原三项齐备：重启能源节点 + 击败所有怪物 + 拾取所有装备），达标后区域门自动开启；信标菜单传送已净化区域；区域门外观 = 立柱 + 能量场（`gate_field.gdshader`） |
-| 任务 / 地点 | `data/missions.json` · `MissionSystem.gd` · `MissionSite.gd` · `LevelBase._apply_mission_layout()` · `tools/mission_map.py` | 以整张岛屿地图为真相源分配任务地点（整岛坐标 + 局部坐标）、顺序任务链、动态 HUD 清单；点位经陆地栅格 BFS 可达性校核 |
+| 2.7 关卡连接 | `RegionGate.gd` / `Beacon.gd` / `PowerNode.gd` / `MissionSystem.gd` | 主目标 = 按住 `E` 读条修复能源节点（Boss 区为平息污染母巢），完成即净化并开启区域门；其余任务链步骤为可选目标；信标菜单传送已净化区域；区域门外观 = 立柱 + 能量场（`gate_field.gdshader`） |
+| 任务 / 地点 | `data/missions.json` · `MissionSystem.gd` · `MissionSite.gd` · `LevelBase._apply_mission_layout()` · `tools/mission_map.py` | 以整张岛屿地图为真相源分配任务地点（整岛坐标 + 局部坐标）、顺序可选任务链、HUD 当前可选任务与方位提示；点位经陆地栅格 BFS 可达性校核 |
 | 地形 / 场景 | `LevelBase._build_island_terrain()` · `_build_island_collision()` · `_build_sea()` · `tools/island_collision.py` | 区域 GLB 地形 + 生成的障碍 / 岸线碰撞（`colliders.json`）；动态海水、程序化天空、地形投影、泛光；点位全部在陆地、场地边界内且可达 |
 | 2.8 存档重试 | `scripts/systems/SaveSystem.gd` | 存档点写 `user://save.json`；死亡保留等级装备、仅重置当前区怪 |
-| 2.9 UI / 剧情 | `HUD.gd` / `Dialog.gd` / `ResultPanel.gd` | HUD、属性面板高亮、当前装备面板（武器 / 盔甲 / 靴子属性实时刷新）、武器栏、伤害飘字、盖娅日志、Boss 顶部大血条、区域全局地图（`LevelMap.gd`，M / Tab 开关并暂停）、结局与通关统计 |
+| 2.9 UI / 剧情 | `HUD.gd` / `Dialog.gd` / `ResultPanel.gd` | HUD、属性面板高亮、当前装备面板（武器 / 盔甲 / 靴子属性实时刷新）、武器栏、伤害飘字、盖娅日志、结局与通关统计 |
 | 音效 / BGM | `addons/qingyu_audio/scripts/AudioManager.gd` · `AudioAutoWire.gd`（Autoload） | 场景感知全量音效包：35 逻辑音效 / 106 变体（按真实度加权挑变体）+ 8 首 BGM；区域 → explore / combat / boss，死亡 → gameover，结局 → contaminated；`AudioAutoWire` 自动接按钮点击音；其余事件在脚本里 `play_sfx_global` 接线（Kenney CC0） |
-| 五、测试 | `tests/TestRunner.gd` · `tests/测试记录.md` · `tests/人工验收清单.md` · `tests/ActionCapture.tscn` | T1–T7 / B1–B5 已逐条回填并挂真实断言名，313 项全过（含任务链、整岛点位校核、地图细节、能量不足 / 冷却中按技能边界、玩家六种动作姿态、Boss 血条、区域地图、防穿模），记录见 `tests/测试记录.md` 第 6 轮；真人验收项见人工验收清单 |
+| 五、测试 | `tests/TestRunner.gd` · `tests/测试记录.md` · `tests/人工验收清单.md` | T1–T7 / B1–B5 已逐条回填并挂真实断言名，358 项全过（含任务链、整岛点位校核、地图细节、修复读条 / 近身干扰 / 增援、分层命中反馈、区域全局地图 / Boss 大血条 / 六种动作姿态、能量不足 / 冷却中按技能边界、**骨骼驱动**（16 根骨骼 run 双腿反相 / attack 右臂前挥）），记录见 `tests/测试记录.md`；真人验收项见人工验收清单 |
 
 > 初版偏差：`Main.tscn` 作为常驻容器切换区域子场景（场景仍是独立 `.tscn`，`GameState` 仍为唯一真相源），替代技术文档 2.7 的 `change_scene_to_file`；输入映射已写入 `project.godot`，可用 `tools/setup_input_map.gd` 重新生成。
 
@@ -117,7 +120,7 @@ qingyu-zero/
 │   ├── player/Player.tscn           # 玩家「青鸾-07」
 │   ├── enemies/                     # Drone / Wisp / CapacitorBeast / NestBoss
 │   ├── levels/                      # Dock / SolarArray / WindSlope / StorageCore / NestBoss
-│   ├── props/                       # Chip / Equipment / Beacon / RegionGate / PowerNode / MissionSite
+│   ├── props/                       # Chip / Equipment / Beacon / RegionGate / PowerNode / MissionSite / MissionSite
 │   └── ui/                          # HUD / Dialog / ResultPanel / BeaconMenu
 ├── addons/qingyu_audio/             # 全量音效包：AudioManager + AudioAutoWire + 7 包 35 音效（106 变体）+ 8 BGM
 ├── scripts/
@@ -136,19 +139,19 @@ qingyu-zero/
 ├── tests/
 │   ├── 测试记录.md                   # T1–T7 / B1–B5 验收回填 + 各轮执行记录
 │   ├── 人工验收清单.md               # 真人过一遍的项目（演示录屏 / 手感 / 帧率 / 音效实听 / 提交目录）
-│   ├── TestRunner.tscn / .gd        # 无头自动化测试（313 项）
+│   ├── TestRunner.tscn / .gd        # 无头自动化测试（358 项）
 │   ├── Capture.tscn / .gd           # 开发用截图脚本
 │   └── ActionCapture.tscn / .gd     # 六种动作姿态截图（action_*.png）
 └── tools/
-    ├── validate_config.py           # 校验 data/*.json 与分工配置
-    ├── rig_mecha.py                 # Blender 4.2 后台脚本：给玩家模型绑 16 根骨骼 + 刚性权重并导出带 skin GLB
-    ├── setup_input_map.gd           # 生成 project.godot 输入映射
-    ├── slice_island.py              # 整岛 GLB 按区域切分（生成 regions/*.glb，自动剔除军机素材）
-    ├── island_assets.py             # 与故事背景冲突的素材名单（切区 / 清理共用）
-    ├── island_cleanup.py            # 就地清理 region GLB 军机 + 生成 cleanup_report.json
-    ├── island_meta.py               # 算陆地包围盒 / 统一缩放 / ground_y
-    ├── island_collision.py          # 从区域 GLB 栅格化生成碰撞数据 colliders.json
-    └── mission_map.py               # 整岛坐标换算 / 陆地栅格 / BFS 可达性 / 生成 missions.json
+	├── validate_config.py           # 校验 data/*.json 与分工配置
+	├── rig_mecha.py                 # Blender 4.2 后台脚本：给玩家模型绑 16 根骨骼 + 刚性权重并导出带 skin GLB
+	├── setup_input_map.gd           # 生成 project.godot 输入映射
+	├── slice_island.py              # 整岛 GLB 按区域切分（生成 regions/*.glb，自动剔除军机素材）
+	├── island_assets.py             # 与故事背景冲突的素材名单（切区 / 清理共用）
+	├── island_cleanup.py            # 就地清理 region GLB 军机 + 生成 cleanup_report.json
+	├── island_meta.py               # 算陆地包围盒 / 统一缩放 / ground_y
+	├── island_collision.py          # 从区域 GLB 栅格化生成碰撞数据 colliders.json
+	└── mission_map.py               # 整岛坐标换算 / 陆地栅格 / BFS 可达性 / 生成 missions.json
 ```
 
 ## 配置文件速查
@@ -188,7 +191,7 @@ cd qingyu-zero
 
 python tools/validate_config.py                 # 校验数值表与分工配置（只用标准库）
 godot --path .                                  # 运行初版原型（Godot 4.8）
-godot --headless --path . res://tests/TestRunner.tscn   # 无头自动化测试（313 项）
+godot --headless --path . res://tests/TestRunner.tscn   # 无头自动化测试（358 项）
 ```
 
 1. 读一遍 `docs/` 里的两份文档，再打开 [`team/roles.yaml`](team/roles.yaml) 找到自己的角色。

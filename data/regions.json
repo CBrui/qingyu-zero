@@ -5,7 +5,8 @@
     "source": "创意设计文档 3.2 / 技术实现文档 2.7 / 第三章",
     "note": "requires = 解锁前置（这些区域已净化后区域门才打开）；branch_of = 该支线挂在哪个区域下（不单独占场景文件，场景内岔路实现）；scene 为 null 表示并入父区域场景",
     "monster_note": "monsters[].enemy 引用 enemies.json 的 id，count 为本区数量",
-    "gate_note": "进入下一关（区域门开启）需三项全部满足：① 重启能源节点（energy_node=true 的区域）② 击败所有怪物 ③ 拾取所有装备；auto_clear 已废弃，恒为 false"
+    "mission_note": "primary = 本区主目标；repair_time = 按住 E 修复秒数；reinforce / reinforce_interval / reinforce_count = 修复期间的增援兵种与节奏",
+    "gate_note": "主目标完成即净化本区并开启区域门：修复能源节点（energy_node=true）或平息污染母巢（Boss 区）；其余任务链步骤为可选目标；auto_clear 恒为 false"
   },
   "regions": [
     {
@@ -17,12 +18,14 @@
       "requires": [],
       "auto_clear": false,
       "energy_node": true,
+      "primary": "修复能源节点",
+      "repair_time": 4.0,
       "beacon": true,
       "checkpoint": false,
       "monsters": [],
       "pickups": [],
       "story": ["intro_tutorial"],
-      "acceptance": "入口、玩家能开始游戏并移动交互；重启能源节点后开启区域门"
+      "acceptance": "入口 / 安全区；按住 E 读条修复能源节点后开启区域门"
     },
     {
       "id": "solar_array",
@@ -33,6 +36,11 @@
       "requires": ["dock"],
       "auto_clear": false,
       "energy_node": true,
+      "primary": "修复能源节点",
+      "repair_time": 6.0,
+      "reinforce": "drone",
+      "reinforce_interval": 5.5,
+      "reinforce_count": 2,
       "beacon": false,
       "checkpoint": false,
       "monsters": [
@@ -40,7 +48,7 @@
       ],
       "pickups": [],
       "story": [],
-      "acceptance": "第 1 种普通怪、经验来源、教学战斗；能源节点 + 全部怪物 + 全部装备"
+      "acceptance": "第 1 种普通怪、经验来源；6 秒读条 + 增援骚扰 + 近身干扰"
     },
     {
       "id": "maintenance_tunnel",
@@ -69,6 +77,11 @@
       "requires": ["solar_array"],
       "auto_clear": false,
       "energy_node": true,
+      "primary": "修复能源节点",
+      "repair_time": 7.0,
+      "reinforce": "wisp",
+      "reinforce_interval": 6.0,
+      "reinforce_count": 2,
       "beacon": false,
       "checkpoint": false,
       "monsters": [
@@ -76,7 +89,7 @@
       ],
       "pickups": [],
       "story": [],
-      "acceptance": "第 2 种怪、镜头跟随、装备② 脉冲电刃来源（怪② 掉落）"
+      "acceptance": "第 2 种怪、镜头跟随；7 秒读条 + 浮游体增援；装备② 脉冲电刃来源（怪② 掉落）"
     },
     {
       "id": "purification_deck",
@@ -106,6 +119,11 @@
       "requires": ["wind_slope"],
       "auto_clear": false,
       "energy_node": true,
+      "primary": "修复能源节点",
+      "repair_time": 8.0,
+      "reinforce": "drone",
+      "reinforce_interval": 5.0,
+      "reinforce_count": 2,
       "beacon": false,
       "checkpoint": false,
       "monsters": [
@@ -116,7 +134,7 @@
         { "type": "equipment", "id": "overload_spear" }
       ],
       "story": ["gaia_log_truth"],
-      "acceptance": "第 3 种怪、装备③ 储能推进靴、武器③ 过载电矛、盖娅日志（剧情转折）"
+      "acceptance": "第 3 种怪；8 秒读条 + 双无人机增援；装备③ / 武器③ / 盖娅日志"
     },
     {
       "id": "nest",
@@ -127,6 +145,7 @@
       "requires": ["storage_core"],
       "auto_clear": false,
       "energy_node": false,
+      "primary": "平息污染母巢",
       "beacon": true,
       "checkpoint": false,
       "monsters": [
@@ -134,7 +153,7 @@
       ],
       "pickups": [],
       "story": ["ending_zero"],
-      "acceptance": "Boss 特殊机制（三节点破盾）、通关结局与奖励"
+      "acceptance": "三节点破盾、平息污染母巢、通关结局与奖励"
     }
   ]
 }
