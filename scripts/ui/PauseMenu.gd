@@ -4,9 +4,25 @@ extends CanvasLayer
 
 const FONT_PATH := "res://assets/ui/default_font.tres"
 
+## 窗口失焦时自动暂停（切到其他窗口 / 最小化，回来看到暂停菜单）
+var auto_pause_on_focus_out: bool = true
 var _open: bool = false
 var _hud: Node = null
 var _resume_btn: Button
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_auto_pause_on_focus_out()
+
+
+## 失焦自动暂停：仅在正常游玩状态打开（地图 / 对话 / 结算 / 死亡时不抢）
+func _auto_pause_on_focus_out() -> void:
+	if not auto_pause_on_focus_out or _open or not is_inside_tree():
+		return
+	if GameState.ui_blocked or GameState.game_over or GameState.victory:
+		return
+	open()
 
 
 func _ready() -> void:

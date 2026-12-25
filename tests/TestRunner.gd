@@ -1458,6 +1458,20 @@ func _test_integration() -> void:
 	_check(not pmenu.is_open() and not get_tree().paused, "再按 Esc 关闭暂停菜单并恢复场景树")
 	await _frames(6)
 	_check(_main.current_level.player._mouse_captured, "恢复游戏后重新捕获鼠标")
+	# 失焦自动暂停：窗口失焦 → 自动打开暂停菜单；地图开着时不抢
+	pmenu.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	await _frames(2)
+	_check(pmenu.is_open() and get_tree().paused, "窗口失焦自动打开暂停菜单并暂停场景树")
+	pmenu._unhandled_input(esc2)
+	await _frames(2)
+	_check(not pmenu.is_open() and not get_tree().paused, "失焦暂停后可按 Esc 恢复")
+	hud_m.open_map()
+	await _frames(2)
+	pmenu.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	await _frames(2)
+	_check(not pmenu.is_open(), "地图开着时失焦不打开暂停菜单")
+	hud_m.close_map()
+	await _frames(2)
 
 	print("\n== 集成：DRG 式任务流程（码头：按住 E 读条修复 → 区域门） ==")
 	var dock_level: Node = _main.current_level
