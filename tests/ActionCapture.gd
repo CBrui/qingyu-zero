@@ -38,12 +38,12 @@ func _ready() -> void:
 	p.dash_timer = 0.0
 	await _wait(12)
 
-	# attack（武器前刺 + 躯干扭转）
-	p.swing_timer = p.swing_window
-	await _wait(6)
+	# attack（武器前刺 + 刀光）
+	p._start_attack()
+	await _wait(3)
 	await _shot("action_attack")
 	p.swing_timer = 0.0
-	await _wait(12)
+	await _wait(16)
 
 	# hit（后仰）
 	p.invincible_timer = 0.4

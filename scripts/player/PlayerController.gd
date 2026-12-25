@@ -392,6 +392,8 @@ func _start_attack() -> void:
 	hit_set.clear()
 	arc_done = false
 	_play_swing_sfx()
+	if animator != null:
+		animator.play_swing_arc(GameState.active_weapon)
 	# 自动面向最近的敌人，手感更稳
 	var nearest: Node3D = _nearest_damageable(5.0)
 	if nearest != null:

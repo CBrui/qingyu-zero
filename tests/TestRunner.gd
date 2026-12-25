@@ -205,6 +205,8 @@ func _test_animator() -> void:
 	var anim: Node = p.animator
 	_check(anim != null and anim.has_method("current_state"), "玩家挂载 MechaAnimator 动作组件")
 	_check(p.visual.get_node_or_null("DashFlame") != null and p.visual.get_node_or_null("DashFlame2") != null, "双推进器尾焰 DashFlame / DashFlame2 已生成")
+	_check(p.visual.get_node_or_null("SwingArc") != null and p.visual.get_node_or_null("DashLine1") != null and p.visual.get_node_or_null("DashLine4") != null, "刀光弧 SwingArc 与冲刺速度线 DashLine1–4 已生成")
+	_check(p.get_node_or_null("DustPuff1") != null and p.get_node_or_null("DustPuff5") != null, "脚步尘土池 DustPuff1–5 已生成（挂玩家根节点）")
 	# 带骨骼模型（tools/rig_mecha.py 绑定）：MechaModel/MechaRig/Skeleton3D，16 根骨骼
 	var sk: Skeleton3D = anim.skeleton
 	_check(sk != null and sk.get_bone_count() == 16, "带骨骼模型加载 Skeleton3D（16 根人形骨骼）", str(sk.get_bone_count()) if sk != null else "none")
@@ -220,6 +222,19 @@ func _test_animator() -> void:
 		var rest_tl: Quaternion = sk.get_bone_rest(tl).basis.get_rotation_quaternion()
 		var idle_dev: float = sk.get_bone_pose(tl).basis.get_rotation_quaternion().angle_to(rest_tl)
 		_check(idle_dev < 0.15, "idle 时腿部骨骼接近 rest 姿态", str(idle_dev))
+	# idle 细节：重心左右微移 + 头部缓慢扫视（采样 16 帧取最大偏离）
+	var max_sway := 0.0
+	var max_head := 0.0
+	var hd: int = sk.find_bone("head") if sk != null else -1
+	var rest_h: Quaternion = sk.get_bone_rest(hd).basis.get_rotation_quaternion() if sk != null else Quaternion.IDENTITY
+	for i in 16:
+		await _frames(1)
+		max_sway = maxf(max_sway, absf(p.visual.position.x))
+		if sk != null:
+			max_head = maxf(max_head, sk.get_bone_pose(hd).basis.get_rotation_quaternion().angle_to(rest_h))
+	_check(max_sway > 0.002, "idle 有重心左右微移（visual.position.x）", str(max_sway))
+	if sk != null:
+		_check(max_head > 0.02, "idle 头部左右扫视（head 骨骼偏离 rest）", str(max_head))
 
 	# run：步频起伏 + 侧摆 + 前倾
 	Input.action_press("move_forward")
@@ -234,6 +249,11 @@ func _test_animator() -> void:
 		var pose_r: Quaternion = sk.get_bone_pose(tr).basis.get_rotation_quaternion()
 		_check(pose_l.angle_to(rest_l) > 0.1 and pose_r.angle_to(rest_r) > 0.1, "run 双腿骨骼摆动（thigh.L/R 偏离 rest）", "L=%.2f R=%.2f" % [pose_l.angle_to(rest_l), pose_r.angle_to(rest_r)])
 		_check(pose_l.angle_to(pose_r) > 0.15, "run 双腿反相摆动（左右腿姿态相反）", str(pose_l.angle_to(pose_r)))
+	var dust_visible := 0
+	for i in 5:
+		if p.get_node("DustPuff%d" % (i + 1)).visible:
+			dust_visible += 1
+	_check(dust_visible >= 1, "run 脚步落地生成尘土（DustPuff 可见）", str(dust_visible))
 	Input.action_release("move_forward")
 	await _frames(10)
 
@@ -243,12 +263,15 @@ func _test_animator() -> void:
 	_check(anim.current_state() == "dash", "冲刺时进入 dash 动作", anim.current_state())
 	_check(p.visual.rotation.x < -0.12, "dash 明显前倾", str(p.visual.rotation.x))
 	_check(p.visual.get_node("DashFlame").visible and p.visual.get_node("DashFlame2").visible, "dash 双尾焰可见")
+	_check(p.visual.get_node("DashLine1").visible and p.animator._dash_line_mats[0].albedo_color.a > 0.05, "dash 速度线可见（DashLine1）", str(p.animator._dash_line_mats[0].albedo_color.a))
 	p.dash_timer = 0.0
 	await _frames(10)
 	_check(not p.visual.get_node("DashFlame").visible, "冲刺结束尾焰收起")
 
-	# attack：武器前刺
-	p.swing_timer = p.swing_window
+	# attack：武器前刺 + 刀光
+	p._start_attack()
+	await _frames(2)
+	_check(p.visual.get_node("SwingArc").visible and p.animator._arc_mat.albedo_color.a > 0.3, "attack 触发挥击刀光（SwingArc 可见）", str(p.animator._arc_mat.albedo_color.a))
 	var max_twist := 0.0
 	var max_ua := 0.0
 	for i in 6:
@@ -264,7 +287,8 @@ func _test_animator() -> void:
 	if sk != null:
 		_check(max_ua > 0.08, "attack 右臂骨骼前挥（upper_arm.R 偏离 rest）", str(max_ua))
 	p.swing_timer = 0.0
-	await _frames(10)
+	await get_tree().create_timer(0.34).timeout
+	_check(not p.visual.get_node("SwingArc").visible, "刀光 0.24s 后自动淡出隐藏")
 
 	# hit：后仰
 	p.invincible_timer = 0.4
