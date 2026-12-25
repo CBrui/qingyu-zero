@@ -1,6 +1,6 @@
 extends CanvasLayer
-## HUD（技术文档 2.9）：左上生命 / 能量 / 被动装备，右上等级 / 经验，
-## 右侧属性面板（变化时高亮）+ 当前装备面板（武器 / 盔甲 / 靴子的属性实时刷新），
+## HUD（技术文档 2.9）：左上生命 / 能量 / 被动装备，
+## 右侧属性面板（生命 / 攻击，变化时高亮）+ 当前装备面板（武器 / 盔甲 / 靴子的属性实时刷新），
 ## 底部武器栏（1–4 切换，Q 快速切换）、技能冷却、交互提示与 Toast
 
 const FONT_PATH := "res://assets/ui/default_font.tres"
@@ -11,9 +11,6 @@ var hp_bar: ProgressBar
 var hp_label: Label
 var energy_bar: ProgressBar
 var energy_label: Label
-var exp_bar: ProgressBar
-var level_label: Label
-var exp_label: Label
 var attr_labels: Dictionary = {}
 var attr_last: Dictionary = {}
 var equip_label: Label
@@ -86,19 +83,6 @@ func _ready() -> void:
 	equip_label = _make_label("装备：无", 18, Color(0.9, 0.85, 0.65))
 	left.add_child(equip_label)
 
-	# ---- 右上：等级 / 经验 ----
-	var right := VBoxContainer.new()
-	right.position = Vector2(1280 - 322, 16)
-	right.custom_minimum_size = Vector2(300, 0)
-	right.add_theme_constant_override("separation", 4)
-	root.add_child(right)
-	level_label = _make_label("Lv.1", 26, Color(1.0, 0.9, 0.55))
-	right.add_child(level_label)
-	exp_bar = _make_bar(Color(0.95, 0.8, 0.3))
-	right.add_child(exp_bar)
-	exp_label = _make_label("经验 0 / 100", 18, Color(0.95, 0.92, 0.8))
-	right.add_child(exp_label)
-
 	# ---- 顶部中央：Boss 大血条（污染母巢，进入 Boss 区且存活时显示） ----
 	boss_panel = _make_panel(Vector2(1280 * 0.5 - 260, 10), Vector2(520, 0))
 	boss_panel.name = "BossPanel"
@@ -142,7 +126,7 @@ func _ready() -> void:
 	panel.add_child(pv)
 	var ptitle := _make_label("属性面板", 17, Color(0.6, 0.85, 0.95))
 	pv.add_child(ptitle)
-	for key in ["max_hp", "attack", "defense", "speed"]:
+	for key in ["max_hp", "attack"]:
 		var l := _make_label("", 20, Color(1, 1, 1))
 		pv.add_child(l)
 		attr_labels[key] = l
@@ -300,7 +284,6 @@ func _ready() -> void:
 	# ---- 信号 ----
 	GameState.hp_changed.connect(_on_hp_changed)
 	GameState.energy_changed.connect(_on_energy_changed)
-	GameState.exp_changed.connect(_on_exp_changed)
 	GameState.stats_changed.connect(_on_stats_changed)
 	GameState.equipment_changed.connect(_on_equipment_changed)
 	GameState.weapon_changed.connect(_on_weapon_changed)
@@ -308,7 +291,6 @@ func _ready() -> void:
 
 	_on_hp_changed(GameState.hp, GameState.stat_max_hp)
 	_on_energy_changed(GameState.energy, GameState.max_energy)
-	_on_exp_changed(GameState.exp, GameState.exp_to_next, GameState.level)
 	_on_stats_changed()
 	_on_equipment_changed(GameState.equipped)
 	_on_weapon_changed(GameState.active_weapon)
@@ -624,19 +606,10 @@ func _on_energy_changed(energy: float, max_energy: float) -> void:
 	energy_label.text = "能量  %d / %d" % [int(energy), int(max_energy)]
 
 
-func _on_exp_changed(exp: int, exp_to_next: int, level: int) -> void:
-	level_label.text = "Lv.%d" % level
-	exp_bar.max_value = exp_to_next
-	exp_bar.value = exp
-	exp_label.text = "经验  %d / %d" % [exp, exp_to_next]
-
-
 func _on_stats_changed() -> void:
 	var values := {
 		"max_hp": "生命  %d" % int(round(GameState.stat_max_hp)),
 		"attack": "攻击  %d" % int(round(GameState.stat_attack)),
-		"defense": "防御  %d" % int(round(GameState.stat_defense)),
-		"speed": "速度  %.1f" % GameState.stat_speed,
 	}
 	for key in values:
 		var label: Label = attr_labels.get(key)
@@ -760,12 +733,10 @@ func _refresh_equipment_panel() -> void:
 func _passive_stats_text(def: Dictionary) -> String:
 	var parts: Array = []
 	var bonuses: Dictionary = def.get("bonuses", {})
-	if bonuses.has("defense"):
-		parts.append("防御 +%d" % int(bonuses.defense))
+	if bonuses.has("max_hp"):
+		parts.append("生命上限 +%d" % int(bonuses.max_hp))
 	if bonuses.has("attack"):
 		parts.append("攻击 +%d" % int(bonuses.attack))
-	if bonuses.has("speed"):
-		parts.append("速度 +%.1f" % float(bonuses.speed))
 	var res: Dictionary = def.get("resistances", {})
 	for key in res:
 		var label_name: String = "抗电击" if String(key) == "electric" else "抗%s" % String(key)

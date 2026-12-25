@@ -82,7 +82,7 @@ func _ready() -> void:
 func show_defeat() -> void:
 	_title.text = "机体离线"
 	_title.add_theme_color_override("font_color", Color(1.0, 0.45, 0.4))
-	_body.text = "青鸾-07 被污染体压制。\n\n已保留：等级、装备与已净化区域进度。\n将重置：当前区域怪物。\n\n最近存档点：%s\n复活后生命与能量回满。" % GameState.region_name(GameState.checkpoint_region)
+	_body.text = "青鸾-07 被污染体压制。\n\n已保留：装备与已净化区域进度。\n将重置：当前区域怪物。\n\n最近存档点：%s\n复活后生命与能量回满。" % GameState.region_name(GameState.checkpoint_region)
 	_retry_btn.visible = true
 	_quit_btn.text = "退出游戏"
 	visible = true
@@ -100,9 +100,8 @@ func show_victory() -> void:
 	var cleared_names: Array = []
 	for rid in GameState.cleared_regions:
 		cleared_names.append(GameState.region_name(String(rid)))
-	_body.text = "通关奖励：净化核心 ×1 · 经验结算完成\n\n最终等级：Lv.%d\n生命 %d · 攻击 %d · 防御 %d · 速度 %.1f\n装备：%s\n用时：%02d:%02d\n已净化：%s" % [
-		GameState.level, int(GameState.stat_max_hp), int(GameState.stat_attack),
-		int(GameState.stat_defense), GameState.stat_speed, equip_text, minutes, seconds,
+	_body.text = "通关奖励：净化核心 ×1\n\n生命 %d · 攻击 %d\n装备：%s\n用时：%02d:%02d\n已净化：%s" % [
+		int(GameState.stat_max_hp), int(GameState.stat_attack), equip_text, minutes, seconds,
 		"、".join(cleared_names)]
 	_retry_btn.visible = false
 	_quit_btn.text = "结束演示（退出）"

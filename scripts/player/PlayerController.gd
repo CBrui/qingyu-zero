@@ -15,6 +15,8 @@ const PLAYER_HEIGHT := 1.9
 const CAM_OFFSET := Vector3(0.0, 6.4, 8.8)
 const DASH_TIME := 0.18
 const SKILL_RADIUS := 4.6
+## 固定移动速度（角色没有“速度”属性）
+const MOVE_SPEED := 5.0
 
 var invincible_timer := 0.0
 var attack_cd := 0.0
@@ -191,7 +193,7 @@ func _build_fallback_body() -> void:
 	visor.position = Vector3(0, 1.58, -0.08)
 	visual.add_child(visor)
 
-	# 橙黄能量核心（随等级略微变大）
+	# 橙黄能量核心
 	var core := MeshInstance3D.new()
 	var core_mesh := SphereMesh.new()
 	core_mesh.radius = 0.15
@@ -200,8 +202,6 @@ func _build_fallback_body() -> void:
 	core.mesh = core_mesh
 	core.position = Vector3(0, 1.18, -0.36)
 	visual.add_child(core)
-	var core_scale := 1.0 + 0.06 * float(max(0, GameState.level - 1))
-	core.scale = Vector3.ONE * core_scale
 
 	# 肩部净化模块
 	var shoulder := MeshInstance3D.new()
@@ -331,8 +331,8 @@ func _physics_process(delta: float) -> void:
 		velocity.x = dash_dir.x * dash_speed
 		velocity.z = dash_dir.z * dash_speed
 	else:
-		velocity.x = dir.x * GameState.stat_speed
-		velocity.z = dir.z * GameState.stat_speed
+		velocity.x = dir.x * MOVE_SPEED
+		velocity.z = dir.z * MOVE_SPEED
 	_apply_gravity(delta)
 	move_and_slide()
 
@@ -428,12 +428,9 @@ func _process_hits() -> void:
 		if target.get("dead") == true:
 			continue
 		hit_set[area] = true
-		var def: float = 0.0
-		if target.has_method("get_defense"):
-			def = float(target.get_defense())
 		var combat: Dictionary = GameState.combat_cfg()
 		var res: Dictionary = DamageCalculator.player_attack(
-			GameState.stat_attack, damage_multiplier, def, combat, GameState.rng.randf(), GameState.rng.randf())
+			GameState.stat_attack, damage_multiplier, combat, GameState.rng.randf(), GameState.rng.randf())
 		if res.get("hit", false):
 			area.apply_hit(int(res.damage), bool(res.crit), self)
 			HitFeedback.play(target, int(res.damage), bool(res.crit), self, GameState.active_weapon)
@@ -480,11 +477,8 @@ func _try_skill() -> void:
 			continue
 		if node.global_position.distance_to(global_position) > skill_radius:
 			continue
-		var def: float = 0.0
-		if node.has_method("get_defense"):
-			def = float(node.get_defense())
 		var res: Dictionary = DamageCalculator.player_attack(
-			GameState.stat_attack, float(skill.get("multiplier", 1.5)), def, combat,
+			GameState.stat_attack, float(skill.get("multiplier", 1.5)), combat,
 			GameState.rng.randf(), GameState.rng.randf())
 		if res.get("hit", false):
 			node.take_damage(int(res.damage), bool(res.crit), self)
@@ -583,7 +577,7 @@ func receive_attack(enemy_attack_value: float, damage_type: String = "physical")
 	invincible_timer = inv
 	_flash_timer = 0.12
 	var resistance: float = float(GameState.stat_resistances.get(damage_type, 0.0))
-	var dmg: int = DamageCalculator.enemy_attack(enemy_attack_value, GameState.stat_defense, resistance)
+	var dmg: int = DamageCalculator.enemy_attack(enemy_attack_value, resistance)
 	GameState.damage_player(dmg)
 	FloatingText.spawn(get_parent(), global_position + Vector3(0, 2.0, 0), "-%d" % dmg, Color(1.0, 0.36, 0.3), 50)
 	AudioManager.play_sfx_global("hit_helmet", -2.0, randf_range(0.95, 1.05))

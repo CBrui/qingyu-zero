@@ -91,16 +91,19 @@ def check_enemies(data: dict) -> set[str]:
     if not isinstance(data, dict) or "enemies" not in data:
         err("enemies.json 缺少顶层 enemies 数组")
         return ids
-    need = {"id", "name", "hp", "attack", "defense", "speed", "exp_reward", "drop_table", "ai_type", "behavior_params"}
+    need = {"id", "name", "hp", "attack", "speed", "drop_table", "ai_type", "behavior_params"}
     for i, e in enumerate(data["enemies"]):
         missing = need - set(e.keys())
         if missing:
             err(f"enemies.json 第 {i + 1} 条（{e.get('id', '?')}）缺字段：{sorted(missing)}")
         if e.get("id") in ids:
             err(f"enemies.json 出现重复 id：{e.get('id')}")
-        for k in ("hp", "attack", "defense", "speed", "exp_reward"):
+        for k in ("hp", "attack", "speed"):
             if not isinstance(e.get(k), (int, float)):
                 err(f"enemies.json {e.get('id')}.{k} 必须是数字")
+        for removed in ("defense", "exp_reward"):
+            if removed in e:
+                err(f"enemies.json {e.get('id')} 不应再包含已移除字段：{removed}")
         ids.add(e.get("id"))
     ok(f"enemies.json 字段检查完成（{len(ids)} 个敌人）")
     return ids
@@ -115,6 +118,9 @@ def check_equipment(data: dict) -> set[str]:
         for k in ("id", "name", "source", "bonuses"):
             if k not in item:
                 err(f"equipment.json 第 {i + 1} 条缺字段：{k}")
+        for removed in ("defense", "speed"):
+            if removed in item.get("bonuses", {}):
+                err(f"equipment.json {item.get('id')} 的 bonuses 不应再包含已移除属性：{removed}")
         ids.add(item.get("id"))
     ok(f"equipment.json 字段检查完成（{len(ids)} 件装备）")
     return ids
@@ -124,12 +130,15 @@ def check_level_up(data: dict) -> None:
     if not isinstance(data, dict):
         err("level_up.json 顶层必须是对象")
         return
-    for k in ("starting_stats", "curve", "per_level", "combat"):
+    for k in ("starting_stats", "combat", "mission"):
         if k not in data:
             err(f"level_up.json 缺少顶层字段：{k}")
-    for k in ("max_hp", "attack", "defense", "speed"):
-        if k not in data.get("per_level", {}):
-            err(f"level_up.json per_level 缺少：{k}")
+    for k in ("max_hp", "attack", "energy"):
+        if not isinstance(data.get("starting_stats", {}).get(k), (int, float)):
+            err(f"level_up.json starting_stats.{k} 必须是数字")
+    for removed in ("curve", "per_level", "level_cap", "heal_on_level_up"):
+        if removed in data:
+            err(f"level_up.json 不应再包含等级系统字段：{removed}")
     mission = data.get("mission", {})
     if not isinstance(mission, dict):
         err("level_up.json mission 必须是对象")
@@ -143,7 +152,7 @@ def check_level_up(data: dict) -> None:
         for k in ("interval", "count", "max_alive", "extraction_count"):
             if not isinstance(swarm.get(k), (int, float)):
                 err(f"level_up.json mission.swarm.{k} 必须是数字")
-    ok("level_up.json 字段检查完成（含 mission 修复 / 增援 / 干扰参数）")
+    ok("level_up.json 字段检查完成（固定初始属性 / 战斗 / 任务参数；无等级系统）")
 
 
 def check_regions(data: dict, enemy_ids: set[str], equip_ids: set[str]) -> None:

@@ -85,7 +85,7 @@ roles:
         milestone: M1
       - id: A2
         item: 主角「青鸾-07」低模（青白主色 + 橙黄能量核心 + 肩部净化模块 + 手部电能工具）
-        done_when: 导入 assets/models/，能量核心发光可随能量/等级调节
+        done_when: 导入 assets/models/，能量核心发光随能量调节
         milestone: M2
       - id: A3
         item: 三种怪与 Boss 造型（无人机 / 浮游体 / 电容兽 / 污染母巢 + 3 个泄能节点）
@@ -126,8 +126,8 @@ roles:
         done_when: 写入 docs/design/玩法机制规格.md，程序照此实现无需口头补充
         milestone: M1
       - id: D3
-        item: 成长曲线与平衡（exp_to_next = round(100×1.35^(level-1))；每级 max_hp+20 / attack+3 / defense+2 / speed+0.2；3 件装备加成）
-        done_when: 实测通关 10–15 分钟，给出各区域推荐等级与用时
+        item: 固定数值与平衡（初始 max_hp 100 / attack 10 / energy 100；无等级、防御与速度属性；护甲 / 靴子 / 武器加成）
+        done_when: 实测通关 10–15 分钟，给出各区域推荐用时与装备路线
         milestone: M2
       - id: D4
         item: 关卡路线与验收点映射（五区 + 两条支线 → 最低完成线 9 步闭环）；整岛任务地图与顺序任务链（data/missions.json，20 步 / 9 处地标）
@@ -164,7 +164,7 @@ roles:
         done_when: Godot 4.8 打开无报错，目录与技术文档 1.2 一致
         milestone: M1
       - id: L2
-        item: GameState 单例（等级/经验/生命/能量/基础属性/已装备/已净化区域/存档点/当前区域 + stats_changed 信号）
+        item: GameState 单例（生命/能量/攻击属性/已装备/已净化区域/存档点/当前区域 + stats_changed 信号）
         done_when: 跨场景切换状态不丢，UI 通过信号刷新
         milestone: M1
       - id: L3
@@ -251,7 +251,7 @@ roles:
         done_when: tests/测试记录.md 每行都有步骤、实际结果、结论与证据
         milestone: M2–M4
       - id: M4
-        item: 边界与回归（能量不足或冷却中按技能不触发；未解锁区域门不可通行；Boss 护盾未破攻击无效；生命归零重试保留等级装备、仅重置当前区怪）
+        item: 边界与回归（能量不足或冷却中按技能不触发；未解锁区域门不可通行；Boss 护盾未破攻击无效；生命归零重试保留装备、仅重置当前区怪）
         done_when: 每轮回归覆盖四条边界，结果可复现
         milestone: M3
       - id: M5
@@ -298,7 +298,7 @@ configs:
     when: 协作流程调整时
   - path: data/enemies.json
     owner: design
-    purpose: 三种怪与 Boss 的生命 / 攻击 / 防御 / 速度 / 经验 / 掉落 / AI 参数
+    purpose: 三种怪与 Boss 的生命 / 攻击 / 移动 / 掉落 / AI 参数
     when: 平衡调整（改完跑校验）
   - path: data/equipment.json
     owner: design
@@ -306,8 +306,8 @@ configs:
     when: 装备调整（改完跑校验）
   - path: data/level_up.json
     owner: design
-    purpose: 升级经验曲线、每级属性增量、初始属性与战斗基础参数
-    when: 成长曲线调整（改完跑校验）
+    purpose: 固定初始属性、战斗基础参数与任务参数（无等级系统）
+    when: 数值 / 任务参数调整（改完跑校验）
   - path: data/regions.json
     owner: design
     purpose: 区域编号、场景路径、前置解锁、怪物编成、拾取与信标配置

@@ -648,7 +648,7 @@
         {
           "id": "recover",
           "type": "recover",
-          "label": "取回净化重锤（支线·净化观测台）"
+          "label": "取回归零接地锤（支线·净化观测台）"
         },
         {
           "id": "node",
@@ -841,7 +841,7 @@
         {
           "id": "recover",
           "type": "recover",
-          "label": "回收储能推进靴与过载电矛"
+          "label": "回收储能推进靴与风暴引雷矛"
         },
         {
           "id": "ess_bay",

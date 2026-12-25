@@ -14,9 +14,7 @@ var params: Dictionary = {}
 var hp: float = 1.0
 var max_hp: float = 1.0
 var attack: float = 0.0
-var defense: float = 0.0
 var speed: float = 0.0
-var exp_reward: int = 0
 var region_id: String = ""
 var player: Node3D = null
 var dead: bool = false
@@ -56,9 +54,7 @@ func setup(id: String, region: String = "") -> void:
 	max_hp = float(def.get("hp", 10.0))
 	hp = max_hp
 	attack = float(def.get("attack", 0.0))
-	defense = float(def.get("defense", 0.0))
 	speed = float(def.get("speed", 1.0))
-	exp_reward = int(def.get("exp_reward", 0))
 	_update_hp_bar()
 
 
@@ -149,10 +145,6 @@ func _update_hp_bar() -> void:
 # 通用：受击 / 死亡 / 飘字闪烁
 # =====================================================================
 
-func get_defense() -> float:
-	return defense
-
-
 func get_hit_center() -> Vector3:
 	return global_position + Vector3(0, hurt_center_y * MODEL_SCALE, 0)
 
@@ -212,10 +204,7 @@ func die() -> void:
 	if _hp_bar != null:
 		_hp_bar.visible = false
 	var drops: Array = DropSystem.roll(def, GameState.rng, GameState.dropped_once)
-	DropSystem.spawn_drops(get_parent(), global_position, drops, exp_reward)
-	# 无掉落表的敌人（Boss）直接结算经验
-	if def.get("drop_table", []).is_empty():
-		GameState.add_exp(exp_reward)
+	DropSystem.spawn_drops(get_parent(), global_position, drops)
 	died.emit(self)
 	if free_on_death:
 		queue_free()

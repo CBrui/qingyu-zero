@@ -6,8 +6,6 @@ extends Node
 signal stats_changed
 signal hp_changed(hp: float, max_hp: float)
 signal energy_changed(energy: float, max_energy: float)
-signal exp_changed(exp: int, exp_to_next: int, level: int)
-signal level_up(new_level: int)
 signal equipment_changed(equipped_ids: Array)
 signal weapon_changed(weapon_id: String)
 signal region_cleared(region_id: String)
@@ -31,13 +29,8 @@ var missions_db: Dictionary = {}
 var island_info: Dictionary = {}
 
 # ---------- 运行态 ----------
-var level: int = 1
-var exp: int = 0
-var exp_to_next: int = 100
 var base_max_hp: float = 100.0
 var base_attack: float = 10.0
-var base_defense: float = 2.0
-var base_speed: float = 5.0
 var hp: float = 100.0
 var energy: float = 100.0
 var max_energy: float = 100.0
@@ -65,8 +58,6 @@ var repair_active: bool = false
 # ---------- 派生属性（基础 + 装备） ----------
 var stat_max_hp: float = 100.0
 var stat_attack: float = 10.0
-var stat_defense: float = 2.0
-var stat_speed: float = 5.0
 var stat_resistances: Dictionary = {}
 var stat_traits: Array = []
 
@@ -159,12 +150,8 @@ func _add_key_action(action: String, keys: Array) -> void:
 
 func reset_new_game() -> void:
 	var s: Dictionary = level_cfg.get("starting_stats", {})
-	level = int(s.get("level", 1))
-	exp = int(s.get("exp", 0))
 	base_max_hp = float(s.get("max_hp", 100.0))
 	base_attack = float(s.get("attack", 10.0))
-	base_defense = float(s.get("defense", 2.0))
-	base_speed = float(s.get("speed", 5.0))
 	max_energy = float(s.get("energy", 100.0))
 	energy = max_energy
 
@@ -188,8 +175,6 @@ func reset_new_game() -> void:
 	skill_cd_total = 0.0
 	repair_active = false
 
-	var curve: Dictionary = level_cfg.get("curve", {})
-	exp_to_next = int(round(float(curve.get("base", 100.0)) * pow(float(curve.get("growth", 1.0)), float(level - 1))))
 	rng.seed = int(level_cfg.get("rng_seed", 20260401))
 
 	_recompute()
@@ -206,12 +191,9 @@ func _recompute() -> void:
 			continue
 		effective.append(id)
 	var f: Dictionary = EquipmentSystem.compute_final_stats(
-		{"max_hp": base_max_hp, "attack": base_attack, "defense": base_defense, "speed": base_speed},
-		effective, equipment_db)
+		{"max_hp": base_max_hp, "attack": base_attack}, effective, equipment_db)
 	stat_max_hp = float(f.get("max_hp", base_max_hp))
 	stat_attack = float(f.get("attack", base_attack))
-	stat_defense = float(f.get("defense", base_defense))
-	stat_speed = float(f.get("speed", base_speed))
 	stat_resistances = f.get("resistances", {})
 	stat_traits = f.get("traits", [])
 	if hp > stat_max_hp:
@@ -222,42 +204,13 @@ func _emit_all() -> void:
 	stats_changed.emit()
 	hp_changed.emit(hp, stat_max_hp)
 	energy_changed.emit(energy, max_energy)
-	exp_changed.emit(exp, exp_to_next, level)
 	equipment_changed.emit(equipped)
 	weapon_changed.emit(active_weapon)
 
 
 # =====================================================================
-# 成长 / 装备
+# 装备
 # =====================================================================
-
-func add_exp(amount: int) -> void:
-	if amount <= 0:
-		return
-	exp += amount
-	var cap: int = int(level_cfg.get("level_cap", 99))
-	var per_level: Dictionary = level_cfg.get("per_level", {})
-	var curve: Dictionary = level_cfg.get("curve", {})
-	var leveled := false
-	while exp >= exp_to_next and level < cap:
-		exp -= exp_to_next
-		level += 1
-		leveled = true
-		base_max_hp += float(per_level.get("max_hp", 0.0))
-		base_attack += float(per_level.get("attack", 0.0))
-		base_defense += float(per_level.get("defense", 0.0))
-		base_speed += float(per_level.get("speed", 0.0))
-		exp_to_next = int(round(float(curve.get("base", 100.0)) * pow(float(curve.get("growth", 1.0)), float(level - 1))))
-		_recompute()
-		if bool(level_cfg.get("heal_on_level_up", true)):
-			hp = stat_max_hp
-			energy = max_energy
-		level_up.emit(level)
-	if leveled:
-		_emit_all()
-	else:
-		exp_changed.emit(exp, exp_to_next, level)
-
 
 func equip(item_id: String) -> bool:
 	if not equipment_db.has(item_id):
@@ -489,13 +442,6 @@ func retry_from_checkpoint() -> void:
 
 func to_save_dict() -> Dictionary:
 	return {
-		"level": level,
-		"exp": exp,
-		"exp_to_next": exp_to_next,
-		"base_max_hp": base_max_hp,
-		"base_attack": base_attack,
-		"base_defense": base_defense,
-		"base_speed": base_speed,
 		"hp": hp,
 		"energy": energy,
 		"equipped": equipped.duplicate(),

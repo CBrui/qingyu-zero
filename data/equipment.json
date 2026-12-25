@@ -1,16 +1,16 @@
 {
   "_meta": {
     "owner": "design",
-    "status": "draft-v0.2",
+    "status": "draft-v0.3",
     "source": "技术实现文档 2.6 / 第三章 + 初版扩展（多武器切换）",
-    "note": "最终属性 = 基础属性 + 装备 bonuses（护甲 / 靴子常驻，武器只算当前激活的一把）；resistances 为减伤比例（0.2 = 减 20%）；traits 为程序识别的特效标志",
+    "note": "最终属性 = 基础属性（生命 / 攻击）+ 装备 bonuses（护甲 / 靴子常驻，武器只算当前激活的一把）；resistances 为伤害减免比例（0.2 = 减 20%）；traits 为程序识别的特效标志；角色没有防御与速度属性",
     "weapons_note": "slot=weapon 的条目为可切换武器：weapon_slot 对应键盘 1–4；params.attack_cooldown 普攻冷却（秒）、params.range_scale 攻击距离倍率、params.damage_multiplier 普攻伤害倍率；Q 键在上一把与当前武器间快速切换",
     "traits_note": "arc_aoe = 普攻附带小范围电弧；dash_cd_reduce = 冲刺冷却缩短"
   },
   "equipment": [
     {
       "id": "standard_tool",
-      "name": "标准电能工具",
+      "name": "青鸾检修电凿",
       "slot": "weapon",
       "weapon_slot": 1,
       "source": "初始装备",
@@ -18,25 +18,25 @@
       "resistances": {},
       "traits": [],
       "params": { "attack_cooldown": 0.45, "range_scale": 1.0, "damage_multiplier": 1.0 },
-      "description": "青鸾-07 标配手部电能工具，无属性加成；按 1 切回"
+      "description": "青鸾-07 标配检修工具，无属性加成；按 1 切换"
     },
     {
       "id": "insulated_armor",
       "name": "绝缘护甲",
       "slot": "armor",
       "source": "支线·维修通道拾取",
-      "bonuses": { "defense": 6 },
+      "bonuses": { "max_hp": 20 },
       "resistances": { "electric": 0.2 },
       "traits": [],
       "params": {},
-      "description": "防御 +6，抗电击伤害 −20%"
+      "description": "生命上限 +20，电击伤害 −20%"
     },
     {
       "id": "pulse_blade",
-      "name": "脉冲电刃",
+      "name": "潮汐脉冲刃",
       "slot": "weapon",
       "weapon_slot": 2,
-      "source": "击败怪② 污染浮游体掉落",
+      "source": "击败污染浮游体掉落",
       "bonuses": { "attack": 8 },
       "resistances": {},
       "traits": ["arc_aoe"],
@@ -48,15 +48,15 @@
       "name": "储能推进靴",
       "slot": "boots",
       "source": "储能站核心获得",
-      "bonuses": { "speed": 1.0 },
+      "bonuses": {},
       "resistances": {},
       "traits": ["dash_cd_reduce"],
       "params": { "dash_cd_multiplier": 0.7 },
-      "description": "速度 +1.0，冲刺冷却 −30%"
+      "description": "冲刺冷却 −30%"
     },
     {
       "id": "overload_spear",
-      "name": "过载电矛",
+      "name": "风暴引雷矛",
       "slot": "weapon",
       "weapon_slot": 3,
       "source": "储能站核心拾取",
@@ -64,11 +64,11 @@
       "resistances": {},
       "traits": [],
       "params": { "attack_cooldown": 0.28, "range_scale": 1.25, "damage_multiplier": 1.0 },
-      "description": "攻击 +5，攻速极快（冷却 0.28 秒），攻击距离更远；按 3 切换"
+      "description": "攻击 +5，出招极快（冷却 0.28 秒），攻击距离更远；按 3 切换"
     },
     {
       "id": "purify_hammer",
-      "name": "净化重锤",
+      "name": "归零接地锤",
       "slot": "weapon",
       "weapon_slot": 4,
       "source": "支线·净化观测台拾取",
@@ -76,7 +76,7 @@
       "resistances": {},
       "traits": [],
       "params": { "attack_cooldown": 0.75, "range_scale": 1.35, "damage_multiplier": 1.0 },
-      "description": "攻击 +12，范围更大（×1.35），但攻速慢（冷却 0.75 秒）；按 4 切换"
+      "description": "攻击 +12，范围更大（×1.35），但出招较慢（冷却 0.75 秒）；按 4 切换"
     }
   ]
 }
