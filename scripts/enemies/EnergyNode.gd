@@ -18,6 +18,7 @@ var _flash_timer: float = 0.0
 var _t: float = 0.0
 var _hp_bar: Node3D
 var _hp_fill: MeshInstance3D
+var _body: StaticBody3D
 
 
 func setup(hp_value: float, radius: float = 1.25) -> void:
@@ -70,6 +71,20 @@ func _ready() -> void:
 	add_child(hb)
 
 	_build_hp_bar()
+
+	# 实体碰撞：节点基座（机甲不能穿过泄能节点；击破后关闭，重置后恢复）
+	_body = StaticBody3D.new()
+	_body.name = "NodeBody"
+	_body.collision_layer = 1
+	_body.collision_mask = 0
+	var bcs := CollisionShape3D.new()
+	var bcyl := CylinderShape3D.new()
+	bcyl.radius = 0.65
+	bcyl.height = 2.2
+	bcs.shape = bcyl
+	bcs.position = Vector3(0, 1.1, 0)
+	_body.add_child(bcs)
+	add_child(_body)
 
 
 func _build_hp_bar() -> void:
@@ -126,6 +141,8 @@ func take_damage(amount: int, is_crit: bool = false, _source: Node = null) -> vo
 	if hp <= 0.0:
 		dead = true
 		visible = false
+		if _body != null:
+			_body.collision_layer = 0
 		if _hp_bar != null:
 			_hp_bar.visible = false
 		destroyed.emit(self)
@@ -135,6 +152,8 @@ func reset_node() -> void:
 	dead = false
 	hp = max_hp
 	visible = true
+	if _body != null:
+		_body.collision_layer = 1
 	if _hp_bar != null:
 		_hp_bar.visible = true
 	_update_hp_bar()

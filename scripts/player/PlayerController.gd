@@ -58,6 +58,9 @@ var cam_yaw := 0.0
 var cam_pitch := 0.5339
 var cam_dist := 10.22
 var _mouse_captured := false
+# 水域兜底：机甲只能站在陆地上（_last_safe_pos = 最近一次在陆地上的落点）
+var _last_safe_pos := Vector3.ZERO
+var _water_tip_cd := 0.0
 
 
 func _ready() -> void:
@@ -103,6 +106,7 @@ func _ready() -> void:
 	GameState.hp_changed.connect(_on_hp_changed)
 	GameState.weapon_changed.connect(_on_weapon_changed)
 	_apply_weapon(false)
+	_last_safe_pos = global_position
 
 
 func _on_hp_changed(hp: float, _max_hp: float) -> void:
@@ -294,6 +298,7 @@ func _physics_process(delta: float) -> void:
 	attack_cd = max(0.0, attack_cd - delta)
 	dash_cd = max(0.0, dash_cd - delta)
 	invincible_timer = max(0.0, invincible_timer - delta)
+	_water_tip_cd = max(0.0, _water_tip_cd - delta)
 	skill_cd.tick(delta)
 	GameState.skill_cd_remaining = skill_cd.remaining
 	GameState.skill_cd_total = skill_cd.total
@@ -356,6 +361,7 @@ func _physics_process(delta: float) -> void:
 		velocity.z = dir.z * MOVE_SPEED
 	_apply_gravity(delta)
 	move_and_slide()
+	_enforce_land()
 
 	# 脚步循环：移动 / 冲刺时循环，停下即停（Kenney CC0 音效包 movement 包）
 	if dir.length() > 0.1 or dash_timer > 0.0:
@@ -380,6 +386,54 @@ func _physics_process(delta: float) -> void:
 		hitbox.set_active(false)
 		# 待机 55°：工具斜持在身前不朝正前方伸，贴墙时刃尖也不会戳进建筑（挥击起手同为 55°，衔接自然）
 		weapon_pivot.rotation.y = lerp_angle(weapon_pivot.rotation.y, deg_to_rad(55.0), 12.0 * delta)
+
+
+func _enforce_land() -> void:
+	## 只有在陆地上才能站人：万一因冲刺速度 / 碰撞缝隙落到海面格（level.is_walkable 为假），
+	## 立刻拉回上一帧的安全落点、清零速度，并给一次水花 + 提示（岸线围墙之外的第二道保险）。
+	var lvl: Node = get_parent()
+	if lvl == null or not lvl.has_method("is_walkable"):
+		return
+	if bool(lvl.is_walkable(global_position.x, global_position.z)):
+		if is_on_floor() or global_position.y <= 0.12:
+			_last_safe_pos = global_position
+		return
+	global_position = _last_safe_pos
+	velocity = Vector3.ZERO
+	if dash_timer > 0.0:
+		dash_timer = 0.0
+		_stop_dash_sfx(0.05)
+	if _water_tip_cd <= 0.0:
+		_water_tip_cd = 1.6
+		GameState.toast("前方是海面，机甲不能涉水通行")
+		_spawn_water_splash(global_position)
+		AudioManager.play_sfx_global("boss_rumble", -10.0, 1.45)
+
+
+func _spawn_water_splash(pos: Vector3) -> void:
+	## 岸边 / 海面的水花圈（纯视觉，短暂扩散后消失）
+	var parent: Node = get_parent()
+	if parent == null:
+		return
+	var fx := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.55
+	mesh.bottom_radius = 0.55
+	mesh.height = 0.04
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.78, 0.93, 1.0, 0.55)
+	mesh.material = mat
+	fx.mesh = mesh
+	fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(fx)
+	fx.global_position = Vector3(pos.x, -0.27, pos.z)
+	var tw := fx.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.5)
+	tw.tween_property(fx, "scale", Vector3(2.8, 1.0, 2.8), 0.5)
+	tw.chain().tween_callback(fx.queue_free)
 
 
 func _apply_gravity(delta: float) -> void:

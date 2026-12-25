@@ -278,7 +278,14 @@ func move_horizontal(dir: Vector3, spd: float, delta: float) -> void:
 		velocity.y = -0.5
 	else:
 		velocity.y -= gravity * delta
+	var prev := global_position
 	move_and_slide()
+	# 兜底：怪物同样不能走到海面上（岸线围墙之外的第二道保险）
+	var lvl: Node = get_parent()
+	if lvl != null and lvl.has_method("is_walkable") and not bool(lvl.is_walkable(global_position.x, global_position.z)):
+		global_position = prev
+		velocity.x = 0.0
+		velocity.z = 0.0
 
 
 func face(dir: Vector3, delta: float, rate: float = 10.0) -> void:

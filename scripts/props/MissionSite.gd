@@ -81,6 +81,20 @@ func _ready() -> void:
 	_label.position = Vector3(0, 2.0, 0)
 	add_child(_label)
 
+	# 实体碰撞：终端基座 + 立柱（机甲不能穿过任务地标；交互半径 2.8m 仍可正常触发）
+	var body := StaticBody3D.new()
+	body.name = "SiteBody"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = 0.62
+	cyl.height = 1.8
+	cs.shape = cyl
+	cs.position = Vector3(0, 0.9, 0)
+	body.add_child(cs)
+	add_child(body)
+
 
 func _process(delta: float) -> void:
 	_t += delta
