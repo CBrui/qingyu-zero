@@ -85,9 +85,18 @@
 		"wave_interval": 6.0,
 		"wave_radius": 5.0,
 		"wave_damage": 18,
-		"summon_interval": 10.0,
+		"summon_interval": 8.0,
 		"summon_enemy": "drone",
-		"summon_count": 3
+		"summon_count": 3,
+		"summon_max": 8,
+		"summon_pool": ["drone", "wisp", "capacitor_beast"],
+		"summon_range": 26.0,
+		"laser_interval": 6.5,
+		"laser_warning": 1.1,
+		"laser_duration": 0.28,
+		"laser_range": 22.0,
+		"laser_width": 1.5,
+		"laser_damage": 16
 	  }
 	}
   ]

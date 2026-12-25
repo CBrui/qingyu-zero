@@ -44,6 +44,13 @@ func _ready() -> void:
 	drone.queue_free()
 	await _wait(6)
 
+	# 暂停菜单（Esc）：拍一张暂停画面后恢复
+	_main.pause_menu.open()
+	await _wait(8)
+	await _shot("action_pause")
+	_main.pause_menu.close()
+	await _wait(8)
+
 	# run（移动：步频起伏 + 侧摆 + 前倾）
 	Input.action_press("move_forward")
 	await _wait(18)

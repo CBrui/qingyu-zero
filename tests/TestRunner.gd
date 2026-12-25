@@ -21,6 +21,15 @@ class DummyTarget extends Node3D:
 		pass
 
 
+class HitCounterTarget extends Node3D:
+	var hits: int = 0
+	var last_damage_type: String = ""
+
+	func receive_attack(_value: float, damage_type: String = "physical") -> void:
+		hits += 1
+		last_damage_type = damage_type
+
+
 func _ready() -> void:
 	await get_tree().process_frame
 	print("=" .repeat(60))
@@ -38,6 +47,7 @@ func _ready() -> void:
 	GameState.toast_requested.connect(_on_toast)
 	await _test_audio()
 	await _test_enemy_sfx()
+	await _test_boss_upgrade()
 	await _test_hit_feedback()
 	await _test_integration()
 	await _test_hp_bar()
@@ -572,7 +582,7 @@ func _test_equipment() -> void:
 	_check(_approx(GameState.stat_max_hp, 120.0), "生命上限 100 + 20 = 120", str(GameState.stat_max_hp))
 	_check(_approx(float(GameState.stat_resistances.get("electric", 0.0)), 0.2), "电击抗性 0.2")
 	_check(not GameState.equip("insulated_armor"), "重复装备无效")
-	_check(GameState.equip("pulse_blade"), "装备潮汐脉冲刃")
+	_check(GameState.equip("pulse_blade"), "装备脉冲切割刃")
 	_check(_approx(GameState.stat_attack, 18.0), "攻击 10 + 8 = 18", str(GameState.stat_attack))
 	_check(GameState.has_trait("arc_aoe"), "获得电弧 AOE 特性")
 	_check(GameState.equip("storage_boots"), "装备储能推进靴")
@@ -589,24 +599,24 @@ func _test_weapons() -> void:
 	var names: Array = []
 	for wid in slots:
 		names.append(GameState.equipment_name(String(wid)))
-	_check(names == ["青鸾检修电凿", "潮汐脉冲刃", "风暴引雷矛", "归零接地锤"], "武器名称贴合青屿 / 青鸾 / 风暴 / 归零设定", str(names))
-	_check(GameState.active_weapon == "standard_tool" and _approx(GameState.stat_attack, 10.0), "初始武器为青鸾检修电凿，攻击 10")
-	_check(not GameState.select_weapon_slot(2), "未获得潮汐脉冲刃时按 2 无效")
+	_check(names == ["标准检修工具", "脉冲切割刃", "高压电矛", "净化重锤"], "武器名称采用简洁的工业检修命名", str(names))
+	_check(GameState.active_weapon == "standard_tool" and _approx(GameState.stat_attack, 10.0), "初始武器为标准检修工具，攻击 10")
+	_check(not GameState.select_weapon_slot(2), "未获得脉冲切割刃时按 2 无效")
 	_check(GameState.active_weapon == "standard_tool", "切槽失败不改变当前武器")
-	_check(GameState.equip("pulse_blade"), "拾取潮汐脉冲刃")
+	_check(GameState.equip("pulse_blade"), "拾取脉冲切割刃")
 	_check(GameState.active_weapon == "pulse_blade" and _approx(GameState.stat_attack, 18.0), "拾取后自动激活：攻击 18", "%.0f" % GameState.stat_attack)
 	_check(GameState.has_trait("arc_aoe"), "激活脉冲刃时拥有电弧 AOE")
-	_check(GameState.select_weapon_slot(1), "按 1 切回青鸾检修电凿")
+	_check(GameState.select_weapon_slot(1), "按 1 切回标准检修工具")
 	_check(GameState.active_weapon == "standard_tool" and _approx(GameState.stat_attack, 10.0), "切回后攻击回到 10（武器加成不叠加）", "%.0f" % GameState.stat_attack)
 	_check(not GameState.has_trait("arc_aoe"), "切回后失去电弧 AOE")
 	_check(GameState.quick_switch_weapon(), "Q 快速切换")
-	_check(GameState.active_weapon == "pulse_blade" and _approx(GameState.stat_attack, 18.0), "Q 切回潮汐脉冲刃：攻击 18", "%.0f" % GameState.stat_attack)
+	_check(GameState.active_weapon == "pulse_blade" and _approx(GameState.stat_attack, 18.0), "Q 切回脉冲切割刃：攻击 18", "%.0f" % GameState.stat_attack)
 	GameState.equip("overload_spear")
-	_check(GameState.active_weapon == "overload_spear" and _approx(GameState.stat_attack, 15.0), "风暴引雷矛：攻击 10+5=15", "%.0f" % GameState.stat_attack)
-	_check(_approx(float(GameState.active_weapon_params().get("attack_cooldown", 0.0)), 0.28), "风暴引雷矛普攻冷却 0.28s")
+	_check(GameState.active_weapon == "overload_spear" and _approx(GameState.stat_attack, 15.0), "高压电矛：攻击 10+5=15", "%.0f" % GameState.stat_attack)
+	_check(_approx(float(GameState.active_weapon_params().get("attack_cooldown", 0.0)), 0.28), "高压电矛普攻冷却 0.28s")
 	GameState.equip("purify_hammer")
-	_check(GameState.active_weapon == "purify_hammer" and _approx(GameState.stat_attack, 22.0), "归零接地锤：攻击 10+12=22", "%.0f" % GameState.stat_attack)
-	_check(_approx(float(GameState.active_weapon_params().get("range_scale", 0.0)), 1.35), "归零接地锤攻击范围 ×1.35")
+	_check(GameState.active_weapon == "purify_hammer" and _approx(GameState.stat_attack, 22.0), "净化重锤：攻击 10+12=22", "%.0f" % GameState.stat_attack)
+	_check(_approx(float(GameState.active_weapon_params().get("range_scale", 0.0)), 1.35), "净化重锤攻击范围 ×1.35")
 	GameState.equip("insulated_armor")
 	_check(_approx(GameState.stat_max_hp, 120.0), "切武器不影响护甲生命上限（120）")
 	GameState.select_weapon_slot(1)
@@ -772,7 +782,7 @@ func _test_drops() -> void:
 	_check(out.size() == 1 and String(out[0].get("item", "")) == "chip_energy", "无人机必掉 1 个能量芯片")
 	var wisp_def: Dictionary = GameState.enemies_db.get("wisp", {})
 	out = DropSystem.roll(wisp_def, rng, dropped)
-	_check(out.size() == 2, "浮游体掉芯片 + 潮汐脉冲刃", str(out.size()))
+	_check(out.size() == 2, "浮游体掉芯片 + 脉冲切割刃", str(out.size()))
 	var once_list: Array = ["pulse_blade"]
 	out = DropSystem.roll(wisp_def, rng, once_list)
 	_check(out.size() == 1 and String(out[0].get("item", "")) == "chip_energy", "once 掉落不重复")
@@ -870,6 +880,7 @@ func _test_hit_feedback() -> void:
 	HitFeedback.play(wisp, 10, false, attacker, "pulse_blade")
 	await _frames(1)
 	_check(_sfx_count("hit_soft") == 1 and _sfx_count("hit_metal") == 0, "污染体命中：砍肉音（hit_soft）", "soft=%d metal=%d" % [_sfx_count("hit_soft"), _sfx_count("hit_metal")])
+	_check(_sfx_count("zap") == 1, "脉冲切割刃命中：追加电流声（zap）", str(_sfx_count("zap")))
 	_check((wisp.get("_knockback") as Vector3).length() > (drone.get("_knockback") as Vector3).length(), "污染体命中：击退强于无人机")
 	_check(holder.get_node_or_null("HitFlesh") != null and float(wisp.get("_squash_timer")) > 0.0, "污染体命中：血肉溅射与挤压形变")
 
@@ -883,7 +894,15 @@ func _test_hit_feedback() -> void:
 	HitFeedback.play(beast, 20, false, attacker, "purify_hammer")
 	await _frames(1)
 	_check(_sfx_count("hit_heavy") == 1 and _sfx_count("hit_metal") == 1, "电容兽命中：重击 + 金属装甲音", "heavy=%d metal=%d" % [_sfx_count("hit_heavy"), _sfx_count("hit_metal")])
+	_check(_sfx_count("hit_medium") == 1, "净化重锤命中：追加沉闷叠层（hit_medium）", str(_sfx_count("hit_medium")))
 	_check(holder.get_node_or_null("HitShockwave") != null, "电容兽命中：冲击环")
+
+	# 高压电矛：沿攻击方向的穿透电光
+	_reset_sfx_counts()
+	HitFeedback.play(drone, 10, false, attacker, "overload_spear")
+	await _frames(1)
+	_check(_sfx_count("zap") == 1, "高压电矛命中：追加电流声（zap）", str(_sfx_count("zap")))
+	_check(holder.get_node_or_null("HitLance") != null, "高压电矛命中：穿透电光特效")
 
 	for c in holder.get_children():
 		if is_instance_valid(c):
@@ -966,6 +985,103 @@ func _test_enemy_sfx() -> void:
 	_check(_sfx_count("boss_shield_hit") == 1 and _sfx_count("boss_rumble") == 1, "Boss 破盾播放 boss_shield_hit + boss_rumble", "hit=%d rumble=%d" % [_sfx_count("boss_shield_hit"), _sfx_count("boss_rumble")])
 	holder.queue_free()
 	await _frames(2)
+
+
+func _test_boss_upgrade() -> void:
+	print("\n== Boss 强化：任意召唤前几关怪物 + 激光束 ==")
+	var holder := Node3D.new()
+	holder.name = "BossUpgradeHolder"
+	get_tree().root.add_child(holder)
+	var boss: Node = load("res://scenes/enemies/NestBoss.tscn").instantiate()
+	boss.setup("nest_boss", "nest")
+	holder.add_child(boss)
+	boss.global_position = Vector3.ZERO
+	boss.set_physics_process(false)
+	await _frames(1)
+
+	# 配置：召唤池覆盖前几关全部怪种，激光参数从 enemies.json 读入
+	_check(boss.summon_pool.has("drone") and boss.summon_pool.has("wisp") and boss.summon_pool.has("capacitor_beast") and int(boss.summon_max) >= 6,
+		"Boss 召唤池含前几关全部怪种（无人机 / 浮游体 / 电容兽），上限 %d" % int(boss.summon_max), str(boss.summon_pool))
+	_check(boss.get_node_or_null("LaserAim") != null and boss.get_node_or_null("LaserBeam") != null and boss.get_node_or_null("LaserCharge") != null and not boss.laser_aim.visible and not boss.laser_beam.visible,
+		"Boss 生成激光预警线 / 光束 / 蓄能光球节点（初始隐藏）")
+	_check(_approx(boss.laser_damage, float(boss.params.get("laser_damage", 16.0)), 0.01) and float(boss.laser_warning) > 0.5 and float(boss.laser_range) >= 15.0,
+		"激光参数已读入（伤害 %d · 预警 %.1fs · 射程 %dm）" % [int(boss.laser_damage), float(boss.laser_warning), int(boss.laser_range)])
+
+	# 召唤：一次 3 只，洗牌袋保证一轮内把前几关三种怪各召一只
+	_reset_sfx_counts()
+	boss._summon()
+	await _frames(1)
+	var summoned: Array = []
+	for c in holder.get_children():
+		if c != boss and c.get("enemy_id") != null and String(c.get("enemy_id")) != "":
+			summoned.append(String(c.get("enemy_id")))
+	var kinds := {}
+	for id in summoned:
+		kinds[id] = true
+	_check(summoned.size() == 3 and kinds.has("drone") and kinds.has("wisp") and kinds.has("capacitor_beast"),
+		"一次召唤混编前几关 3 种怪物（无人机 + 浮游体 + 电容兽）", str(summoned))
+	_check(_sfx_count("creature_roar") == 1, "召唤播放 creature_roar", str(_sfx_count("creature_roar")))
+	# 连续再召：数量封顶 summon_max，不会无限刷怪
+	boss._summon()
+	boss._summon()
+	boss._summon()
+	await _frames(1)
+	var alive_now: int = 0
+	for c in holder.get_children():
+		if c != boss and c.get("enemy_id") != null and String(c.get("enemy_id")) != "":
+			alive_now += 1
+	_check(alive_now == int(boss.summon_max), "召唤数量封顶 summon_max=%d，不会无限刷怪" % int(boss.summon_max), str(alive_now))
+	for c in holder.get_children():
+		if c != boss:
+			c.queue_free()
+	await _frames(1)
+
+	# 护盾期不再站桩：激光蓄能 + 召唤都会主动触发
+	var dummy := HitCounterTarget.new()
+	holder.add_child(dummy)
+	dummy.global_position = Vector3(0, 0, -9.0)  # Boss 正前方 9m（射线方向上）
+	boss.player = dummy
+	boss.state = "SHIELDED"
+	boss.laser_cd = 0.0
+	boss.summon_cd = 0.0
+	boss._physics_process(0.016)
+	await _frames(1)
+	_check(int(boss.laser_state) == 1 and boss.laser_aim.visible and boss.laser_charge.visible,
+		"护盾期也会蓄能激光（预警线 + 蓄能光球可见，laser_state=AIM）", "state=%d" % int(boss.laser_state))
+	_check(_count_summoned(holder, boss) > 0, "护盾期也会主动召唤前几关怪物", "summoned=%d" % _count_summoned(holder, boss))
+
+	# 激光命中：玩家留在锁定方向上 → 发射命中 1 次（electric 伤害），光束可见
+	_reset_sfx_counts()
+	boss._fire_laser()
+	await _frames(1)
+	_check(int(boss.laser_state) == 2 and boss.laser_beam.visible and dummy.hits == 1 and dummy.last_damage_type == "electric",
+		"激光发射：光束可见并命中射线上的玩家（electric 伤害，只结算 1 次）", "state=%d beam=%s hits=%d type=%s" % [int(boss.laser_state), str(boss.laser_beam.visible), dummy.hits, dummy.last_damage_type])
+	_check(_sfx_count("gun_heavy") == 1 and _sfx_count("zap") == 1, "激光发射播放 gun_heavy + zap", "heavy=%d zap=%d" % [_sfx_count("gun_heavy"), _sfx_count("zap")])
+
+	# 预警方向锁定后可侧移躲避
+	boss._end_laser()
+	dummy.hits = 0
+	dummy.global_position = Vector3(0, 0, -9.0)
+	boss.laser_cd = 999.0
+	boss._start_laser()
+	var locked: Vector3 = boss.laser_dir
+	dummy.global_position = Vector3(4.0, 0, -9.0)  # 侧移 4m，超出射线半宽 0.75m + 机甲半径 0.6m
+	boss._fire_laser()
+	await _frames(1)
+	_check(locked.dot(Vector3(0, 0, -1)) > 0.99 and dummy.hits == 0, "激光预警方向锁定，侧移 4m 后可躲避（不命中）", "dir=%s hits=%d" % [str(locked), dummy.hits])
+	boss._update_laser(boss.laser_duration + 0.05, 9.0)
+	_check(int(boss.laser_state) == 0 and not boss.laser_beam.visible, "激光束短暂显示后自动收起（laser_state=IDLE）", "state=%d" % int(boss.laser_state))
+
+	holder.queue_free()
+	await _frames(2)
+
+
+func _count_summoned(holder: Node, boss: Node) -> int:
+	var n: int = 0
+	for c in holder.get_children():
+		if c != boss and c.get("enemy_id") != null and String(c.get("enemy_id")) != "":
+			n += 1
+	return n
 
 
 func _test_integration() -> void:
@@ -1056,6 +1172,35 @@ func _test_integration() -> void:
 	player.receive_attack(12.0, "electric")
 	_check(_approx(hp1 - GameState.hp, 10.0), "T3 穿绝缘护甲后 12 → 扣 10（电击抗性 20%）", str(hp1 - GameState.hp))
 	_check(_main.hud.armor_title.text.contains("绝缘护甲") and _main.hud.armor_stats.text.contains("生命上限 +20") and _main.hud.armor_stats.text.contains("20%"), "盔甲属性实时显示（生命上限 +20 · 抗电击 −20%）", _main.hud.armor_title.text + " / " + _main.hud.armor_stats.text)
+
+	# 弹反：挥击窗口内将敌方弹幕反弹回射手
+	var wisp_test: Node = load("res://scenes/enemies/Wisp.tscn").instantiate()
+	_main.current_level.add_child(wisp_test)
+	wisp_test.setup("wisp", "dock")
+	wisp_test.global_position = player.global_position + Vector3(0, 0, -3.0)
+	wisp_test.set_physics_process(false)
+	await _frames(1)
+	var wisp_hp: float = wisp_test.hp
+	var proj := Projectile.new()
+	_main.current_level.add_child(proj)
+	proj.global_position = player.global_position + Vector3(0, 1.0, -1.5)
+	proj.shooter = wisp_test
+	proj.setup(player, 8.0, 12.0, "acid")
+	await _frames(1)
+	player._try_parry_projectiles()
+	_check(not proj.friendly, "未挥击时不会弹反弹幕")
+	player.visual.rotation.y = 0.0
+	player.attack_cd = 0.0
+	player._start_attack()
+	player._try_parry_projectiles()
+	_check(proj.friendly and proj.target == wisp_test and not proj.is_in_group("enemy_projectiles"), "挥击弹反敌方弹幕并反弹向射手")
+	await _physics_frames(20)
+	_check(wisp_test.hp < wisp_hp, "弹反后的弹幕伤害敌人", "hp %.0f -> %.0f" % [wisp_hp, wisp_test.hp])
+	wisp_test.queue_free()
+	if is_instance_valid(proj):
+		proj.queue_free()
+	await _frames(2)
+
 	# 冲刺音效（skill 包 thruster）
 	_reset_sfx_counts()
 	GameState.energy = GameState.max_energy
@@ -1069,28 +1214,35 @@ func _test_integration() -> void:
 
 	print("\n== 集成：武器切换与实时属性面板 ==")
 	_check(_main.hud.weapon_labels.size() == 4, "HUD 武器栏显示 4 个槽位", str(_main.hud.weapon_labels.size()))
-	_check(_main.hud.weapon_title.text.contains("青鸾检修电凿"), "装备面板显示当前武器", _main.hud.weapon_title.text)
+	_check(_main.hud.weapon_title.text.contains("标准检修工具"), "装备面板显示当前武器", _main.hud.weapon_title.text)
+	_check(player.weapon_model.get_node_or_null("ToolChisel") != null and player.tip_node != null, "标准检修工具：手持模型为短机身 + 凿头")
 	await _tap_key(KEY_2)
 	_check(GameState.active_weapon == "standard_tool", "按 2（未获得）不切换武器")
-	# 拾取潮汐脉冲刃 → 玩家冷却 / 判定范围 / HUD 实时更新
+	# 拾取脉冲切割刃 → 玩家冷却 / 判定范围 / HUD 实时更新
 	GameState.equip("pulse_blade")
 	await _frames(4)
 	_check(_approx(player.attack_cooldown, 0.42) and _approx(player.hitbox_shape.radius, 1.45), "切换武器后玩家冷却 / 判定范围同步（0.42s，×1.0）", "cd=%.2f r=%.2f" % [player.attack_cooldown, player.hitbox_shape.radius])
-	_check(_main.hud.weapon_title.text.contains("潮汐脉冲刃"), "装备面板实时切到潮汐脉冲刃", _main.hud.weapon_title.text)
-	_check(_main.hud.weapon_stats.text.contains("攻击 +8") and _main.hud.weapon_stats.text.contains("电弧"), "面板实时显示脉冲刃属性（攻击 +8 · 电弧 AOE）", _main.hud.weapon_stats.text)
+	_check(_main.hud.weapon_title.text.contains("脉冲切割刃"), "装备面板实时切到脉冲切割刃", _main.hud.weapon_title.text)
+	_check(_main.hud.weapon_stats.text.contains("攻击 +8") and _main.hud.weapon_stats.text.contains("电弧"), "面板实时显示脉冲切割刃属性（攻击 +8 · 电弧 AOE）", _main.hud.weapon_stats.text)
+	_check(player.weapon_model.get_node_or_null("PulseBladeBlade") != null and player.weapon_model.get_node_or_null("BladeEmitter") != null, "脉冲切割刃：手持模型为长刃 + 发射环")
 	_check(String(_main.hud.weapon_labels["pulse_blade"].text).begins_with("▶ 2"), "武器栏高亮当前槽位", _main.hud.weapon_labels["pulse_blade"].text)
-	# 按 1 → 切回青鸾检修电凿
+	# 按 1 → 切回标准检修工具
 	await _tap_key(KEY_1)
-	_check(GameState.active_weapon == "standard_tool" and _approx(player.attack_cooldown, 0.45), "按 1 切回青鸾检修电凿（冷却回到 0.45s）", "%s %.2f" % [GameState.active_weapon, player.attack_cooldown])
-	_check(_main.hud.weapon_title.text.contains("青鸾检修电凿") and _main.hud.weapon_stats.text.contains("冷却 0.45"), "面板实时切回检修电凿", _main.hud.weapon_title.text + " / " + _main.hud.weapon_stats.text)
-	# 按 Q → 快速切回上一把（潮汐脉冲刃）
+	_check(GameState.active_weapon == "standard_tool" and _approx(player.attack_cooldown, 0.45), "按 1 切回标准检修工具（冷却回到 0.45s）", "%s %.2f" % [GameState.active_weapon, player.attack_cooldown])
+	_check(_main.hud.weapon_title.text.contains("标准检修工具") and _main.hud.weapon_stats.text.contains("冷却 0.45"), "面板实时切回标准检修工具", _main.hud.weapon_title.text + " / " + _main.hud.weapon_stats.text)
+	# 按 Q → 快速切回上一把（脉冲切割刃）
 	await _tap_key(KEY_Q)
-	_check(GameState.active_weapon == "pulse_blade" and _approx(player.attack_cooldown, 0.42), "按 Q 快速切回潮汐脉冲刃", "%s %.2f" % [GameState.active_weapon, player.attack_cooldown])
-	# 归零接地锤：冷却 0.75s、判定半径 ×1.35
+	_check(GameState.active_weapon == "pulse_blade" and _approx(player.attack_cooldown, 0.42), "按 Q 快速切回脉冲切割刃", "%s %.2f" % [GameState.active_weapon, player.attack_cooldown])
+	# 净化重锤：冷却 0.75s、判定半径 ×1.35
 	GameState.equip("purify_hammer")
 	await _frames(4)
-	_check(_approx(player.attack_cooldown, 0.75) and abs(player.hitbox_shape.radius - 1.45 * 1.35) < 0.01, "归零接地锤：冷却 0.75s，判定半径 ×1.35", "cd=%.2f r=%.2f" % [player.attack_cooldown, player.hitbox_shape.radius])
-	_check(_main.hud.weapon_title.text.contains("归零接地锤") and _main.hud.weapon_stats.text.contains("范围 ×1.35"), "面板实时显示接地锤属性（范围 ×1.35）", _main.hud.weapon_title.text + " / " + _main.hud.weapon_stats.text)
+	_check(_approx(player.attack_cooldown, 0.75) and abs(player.hitbox_shape.radius - 1.45 * 1.35) < 0.01, "净化重锤：冷却 0.75s，判定半径 ×1.35", "cd=%.2f r=%.2f" % [player.attack_cooldown, player.hitbox_shape.radius])
+	_check(_main.hud.weapon_title.text.contains("净化重锤") and _main.hud.weapon_stats.text.contains("范围 ×1.35"), "面板实时显示净化重锤属性（范围 ×1.35）", _main.hud.weapon_title.text + " / " + _main.hud.weapon_stats.text)
+	_check(player.weapon_model.get_node_or_null("HammerHead") != null and player.weapon_model.get_node_or_null("HammerCore") != null, "净化重锤：手持模型为长柄 + 方锤头 + 贯穿核心")
+	# 高压电矛：长杆 + 矛头 + 三道线圈
+	GameState.equip("overload_spear")
+	await _frames(4)
+	_check(player.weapon_model.get_node_or_null("SpearHead") != null and player.weapon_model.get_node_or_null("SpearCoil0") != null, "高压电矛：手持模型为长杆 + 矛头 + 线圈")
 	# 切回标准工具，保持后续测试的数值预期
 	await _tap_key(KEY_1)
 	_check(GameState.active_weapon == "standard_tool", "按 1 切回标准工具（后续测试基准）")
@@ -1284,6 +1436,28 @@ func _test_integration() -> void:
 	hud_m._unhandled_input(ev_esc)
 	await _frames(2)
 	_check(not hud_m.is_map_open() and not GameState.ui_blocked, "按 Esc 关闭地图")
+
+	# 暂停菜单（Esc）：打开 → 暂停场景树 + 释放鼠标 + 玩家不再移动；再按 Esc 恢复
+	var pmenu: Node = _main.pause_menu
+	_check(pmenu != null, "Main 挂载暂停菜单 PauseMenu")
+	var esc2 := InputEventKey.new()
+	esc2.keycode = KEY_ESCAPE
+	esc2.physical_keycode = KEY_ESCAPE
+	esc2.pressed = true
+	pmenu._unhandled_input(esc2)
+	await _frames(2)
+	_check(pmenu.is_open() and pmenu.visible and get_tree().paused, "按 Esc 打开暂停菜单并暂停场景树")
+	_check(not _main.current_level.player._mouse_captured, "暂停时释放鼠标（_mouse_captured = false）", "cap=%s grp=%d paused=%s" % [str(_main.current_level.player._mouse_captured), get_tree().get_nodes_in_group("player").size(), str(get_tree().paused)])
+	var px0: float = _main.current_level.player.global_position.x
+	Input.action_press("move_forward")
+	await _frames(8)
+	Input.action_release("move_forward")
+	_check(_approx(_main.current_level.player.global_position.x, px0, 0.05), "暂停期间玩家不移动（场景树暂停）", str(_main.current_level.player.global_position.x - px0))
+	pmenu._unhandled_input(esc2)
+	await _frames(2)
+	_check(not pmenu.is_open() and not get_tree().paused, "再按 Esc 关闭暂停菜单并恢复场景树")
+	await _frames(6)
+	_check(_main.current_level.player._mouse_captured, "恢复游戏后重新捕获鼠标")
 
 	print("\n== 集成：DRG 式任务流程（码头：按住 E 读条修复 → 区域门） ==")
 	var dock_level: Node = _main.current_level

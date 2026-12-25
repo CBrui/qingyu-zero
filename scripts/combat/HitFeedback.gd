@@ -5,6 +5,7 @@ extends RefCounted
 ##   flesh（污染浮游体 / 暴露母巢）—— 湿润砍肉声 + 绿色溅射 + 明显挤压/击退
 ##   heavy（过载电容兽）—— 重击闷响 + 装甲金属音 + 橙色火花 + 冲击环
 ##   shield（母巢护盾）—— 交给 NestBoss 现有护盾反馈
+## 武器差异：标准工具 / 脉冲切割刃（电弧）/ 高压电矛（穿透电光）/ 净化重锤（冲击波）
 
 static func play(target: Node, damage: int, is_crit: bool = false, source: Node = null, weapon_id: String = "") -> void:
 	if target == null or not is_instance_valid(target):
@@ -23,13 +24,29 @@ static func play(target: Node, damage: int, is_crit: bool = false, source: Node 
 	var parent: Node = target.get_parent()
 	if parent == null:
 		parent = target
-	_vfx(parent, pos, kind, weight, is_crit)
+	_vfx(parent, pos, kind, weight, is_crit, weapon_id, dir)
 	_sfx(kind, weapon_id, is_crit, weight)
 	if target.has_method("apply_hit_reaction"):
 		target.call("apply_hit_reaction", kind, dir, _knockback(kind, target, weight) * crit_mul, is_crit)
 	if source != null and is_instance_valid(source) and source.has_method("add_camera_shake"):
 		var dmg_scale: float = clampf(0.65 + float(damage) / 45.0, 0.65, 1.35)
 		source.call("add_camera_shake", _shake(kind, weight) * crit_mul * dmg_scale)
+
+
+static func parry(pos: Vector3, weapon_id: String, source: Node) -> void:
+	## 弹反反馈：武器强调色火花 + 冲击环 + 清脆金属/电流声
+	if source == null or not is_instance_valid(source):
+		return
+	var parent: Node = source.get_parent()
+	if parent == null:
+		return
+	var accent: Color = _weapon_color(weapon_id)
+	_spawn_sparks(parent, pos, accent, 10, 1.15, 1.0, false)
+	_spawn_shockwave(parent, pos, accent, 0.35, 2.2, 0.2)
+	AudioManager.play_sfx_global("blade_hit", -1.0, 1.32)
+	AudioManager.play_sfx_global("zap", -7.0, 1.25)
+	if source.has_method("add_camera_shake"):
+		source.call("add_camera_shake", 0.22)
 
 
 static func _kind_of(target: Node) -> String:
@@ -55,9 +72,9 @@ static func _kind_of(target: Node) -> String:
 static func _weapon_weight(weapon_id: String) -> float:
 	match weapon_id:
 		"purify_hammer":
-			return 1.35
+			return 1.45
 		"overload_spear":
-			return 1.12
+			return 0.8
 		"pulse_blade":
 			return 1.0
 		"standard_tool":
@@ -65,8 +82,22 @@ static func _weapon_weight(weapon_id: String) -> float:
 		"purify_pulse":
 			return 1.1
 		"arc_aoe":
-			return 0.75
+			return 0.7
 	return 1.0
+
+
+static func _weapon_color(weapon_id: String) -> Color:
+	match weapon_id:
+		"pulse_blade":
+			return Color(0.35, 0.9, 1.0)
+		"overload_spear":
+			return Color(0.65, 0.92, 1.0)
+		"purify_hammer":
+			return Color(1.0, 0.75, 0.32)
+		"purify_pulse":
+			return Color(0.45, 0.95, 1.0)
+		_:
+			return Color(1.0, 0.82, 0.38)
 
 
 static func _knockback(kind: String, target: Node, weight: float) -> float:
@@ -127,21 +158,38 @@ static func _sfx(kind: String, weapon_id: String, is_crit: bool, _weight: float)
 		"heavy":
 			AudioManager.play_sfx_global("hit_heavy", -1.0 + boost, p * w * 0.86)
 			AudioManager.play_sfx_global("hit_metal", -5.0, p * w * 0.78)
+	# 武器专属叠层：重锤沉闷、电刃/电矛带电流声
+	if weapon_id == "purify_hammer":
+		AudioManager.play_sfx_global("hit_medium", -4.5, p * 0.82)
+	elif weapon_id == "pulse_blade":
+		AudioManager.play_sfx_global("zap", -10.0, p * 1.25)
+	elif weapon_id == "overload_spear":
+		AudioManager.play_sfx_global("zap", -6.5, p * 1.45)
 
 
 # =====================================================================
 # 命中特效
 # =====================================================================
 
-static func _vfx(parent: Node, pos: Vector3, kind: String, weight: float, is_crit: bool) -> void:
+static func _vfx(parent: Node, pos: Vector3, kind: String, weight: float, is_crit: bool, weapon_id: String, dir: Vector3) -> void:
+	var accent: Color = _weapon_color(weapon_id)
 	match kind:
 		"metal":
-			_spawn_sparks(parent, pos, Color(1.0, 0.82, 0.38), 7, 1.0, weight, is_crit)
+			_spawn_sparks(parent, pos, accent, 7, 1.0, weight, is_crit)
 		"flesh":
-			_spawn_flesh(parent, pos, is_crit)
+			_spawn_flesh(parent, pos, is_crit, accent)
 		"heavy":
-			_spawn_sparks(parent, pos, Color(1.0, 0.55, 0.2), 12, 1.45, weight, is_crit)
+			_spawn_sparks(parent, pos, accent, 12, 1.45, weight, is_crit)
 			_spawn_shockwave(parent, pos, Color(1.0, 0.6, 0.25), 0.55, 2.6, 0.28)
+
+	# 武器专属命中特效
+	if weapon_id == "purify_hammer":
+		if kind != "heavy":
+			_spawn_shockwave(parent, pos, Color(1.0, 0.7, 0.3), 0.5, 2.6, 0.26)
+	elif weapon_id == "pulse_blade":
+		_spawn_shockwave(parent, pos, Color(0.35, 0.9, 1.0), 0.3, 2.0, 0.18)
+	elif weapon_id == "overload_spear":
+		_spawn_lance(parent, pos, dir, Color(0.65, 0.92, 1.0), is_crit)
 
 
 static func _mat(color: Color, emission: float = 2.0, alpha: float = 1.0) -> StandardMaterial3D:
@@ -198,14 +246,15 @@ static func _spawn_sparks(parent: Node, pos: Vector3, color: Color, amount: int,
 	free_tw.tween_callback(root.queue_free)
 
 
-static func _spawn_flesh(parent: Node, pos: Vector3, is_crit: bool) -> void:
+static func _spawn_flesh(parent: Node, pos: Vector3, is_crit: bool, weapon_accent: Color = Color(0.7, 1.0, 0.55)) -> void:
 	var root := Node3D.new()
 	root.name = "HitFlesh"
 	parent.add_child(root)
 	root.global_position = pos
 
-	# 砍击的绿色弧光
-	var slash_mat := _mat(Color(0.7, 1.0, 0.55), 2.2, 0.85)
+	# 砍击弧光：绿色血肉 + 当前武器的强调色
+	var slash_color: Color = weapon_accent.lerp(Color(0.7, 1.0, 0.55), 0.4)
+	var slash_mat := _mat(slash_color, 2.2, 0.85)
 	var slash := MeshInstance3D.new()
 	var sbm := BoxMesh.new()
 	sbm.size = Vector3(0.06, 0.9, 1.7)
@@ -261,6 +310,31 @@ static func _spawn_flesh(parent: Node, pos: Vector3, is_crit: bool) -> void:
 
 	var free_tw := root.create_tween()
 	free_tw.tween_interval(0.45)
+	free_tw.tween_callback(root.queue_free)
+
+
+static func _spawn_lance(parent: Node, pos: Vector3, dir: Vector3, color: Color, is_crit: bool) -> void:
+	## 高压电矛：沿攻击方向拉出细长电光，强调“刺入 / 穿透”而非重锤的扩散冲击
+	var root := Node3D.new()
+	root.name = "HitLance"
+	parent.add_child(root)
+	root.global_position = pos
+	var mat := _mat(color, 2.8, 0.9)
+	var beam := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.06, 0.06, 2.0 if is_crit else 1.6)
+	bm.material = mat
+	beam.mesh = bm
+	root.add_child(beam)
+	if dir.length() > 0.01:
+		root.look_at(root.global_position + dir, Vector3.UP)
+	root.scale = Vector3(1.0, 1.0, 0.45)
+	var tw := root.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(root, "scale", Vector3(1.0, 1.0, 1.15), 0.08).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.18)
+	var free_tw := root.create_tween()
+	free_tw.tween_interval(0.22)
 	free_tw.tween_callback(root.queue_free)
 
 

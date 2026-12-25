@@ -26,6 +26,7 @@ var hud: Node
 var dialog: Node
 var result_panel: Node
 var beacon_menu: Node
+var pause_menu: Node
 var changing: bool = false
 var _intro_shown: bool = false
 var _defeat_shown: bool = false
@@ -34,7 +35,8 @@ var _pending_dialog_cb: Callable = Callable()
 
 func _ready() -> void:
 	add_to_group("main")
-	process_mode = Node.PROCESS_MODE_ALWAYS
+	# 可暂停：暂停菜单用 get_tree().paused 冻结整个游戏（PauseMenu 自身为 ALWAYS，仍能响应 Esc / 按钮）
+	process_mode = Node.PROCESS_MODE_PAUSABLE
 	world_root = Node3D.new()
 	world_root.name = "WorldRoot"
 	add_child(world_root)
@@ -52,6 +54,8 @@ func _ready() -> void:
 	add_child(beacon_menu)
 	beacon_menu.region_chosen.connect(_on_beacon_chosen)
 	beacon_menu.closed.connect(_on_beacon_closed)
+	pause_menu = preload("res://scenes/ui/PauseMenu.tscn").instantiate()
+	add_child(pause_menu)
 
 	GameState.player_died.connect(_on_player_died)
 	GameState.region_cleared.connect(_on_region_cleared)

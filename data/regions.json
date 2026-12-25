@@ -89,7 +89,7 @@
       ],
       "pickups": [],
       "story": [],
-      "acceptance": "第 2 种怪、镜头跟随；7 秒读条 + 浮游体增援；武器② 潮汐脉冲刃来源（怪② 掉落）"
+      "acceptance": "第 2 种怪、镜头跟随；7 秒读条 + 浮游体增援；武器② 脉冲切割刃来源（怪② 掉落）"
     },
     {
       "id": "purification_deck",
@@ -108,7 +108,7 @@
         { "type": "equipment", "id": "purify_hammer" }
       ],
       "story": [],
-      "acceptance": "关卡容错、失败 / 重试、武器④ 归零接地锤"
+      "acceptance": "关卡容错、失败 / 重试、武器④ 净化重锤"
     },
     {
       "id": "storage_core",

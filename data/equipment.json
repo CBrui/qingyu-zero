@@ -10,7 +10,7 @@
   "equipment": [
     {
       "id": "standard_tool",
-      "name": "青鸾检修电凿",
+      "name": "标准检修工具",
       "slot": "weapon",
       "weapon_slot": 1,
       "source": "初始装备",
@@ -33,7 +33,7 @@
     },
     {
       "id": "pulse_blade",
-      "name": "潮汐脉冲刃",
+      "name": "脉冲切割刃",
       "slot": "weapon",
       "weapon_slot": 2,
       "source": "击败污染浮游体掉落",
@@ -56,7 +56,7 @@
     },
     {
       "id": "overload_spear",
-      "name": "风暴引雷矛",
+      "name": "高压电矛",
       "slot": "weapon",
       "weapon_slot": 3,
       "source": "储能站核心拾取",
@@ -68,7 +68,7 @@
     },
     {
       "id": "purify_hammer",
-      "name": "归零接地锤",
+      "name": "净化重锤",
       "slot": "weapon",
       "weapon_slot": 4,
       "source": "支线·净化观测台拾取",

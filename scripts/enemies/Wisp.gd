@@ -68,4 +68,5 @@ func _shoot() -> void:
 	var proj := Projectile.new()
 	get_parent().add_child(proj)
 	proj.global_position = global_position + Vector3(0, 1.55, 0) + dir_to_player() * 0.7
+	proj.shooter = self
 	proj.setup(player, float(params.get("projectile_speed", 8.0)), float(params.get("projectile_damage", 10.0)), "acid")

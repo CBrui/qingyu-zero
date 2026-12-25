@@ -42,13 +42,12 @@ var skill_radius := SKILL_RADIUS
 var camera: Camera3D
 var visual: Node3D
 var weapon_pivot: Node3D
-var animator: MechaAnimatorScript
-var arm_node: MeshInstance3D
+var weapon_model: Node3D
 var tip_node: MeshInstance3D
-var arm_mesh: BoxMesh
-var tip_mesh: BoxMesh
-var arm_mat: StandardMaterial3D
-var tip_mat: StandardMaterial3D
+var animator: MechaAnimatorScript
+var _weapon_glow_mats: Array[StandardMaterial3D] = []
+var _weapon_spin_nodes: Array[Node3D] = []
+var _weapon_anim_t: float = 0.0
 var hitbox: Hitbox
 var hitbox_shape: SphereShape3D
 var hit_set: Dictionary = {}
@@ -58,6 +57,7 @@ var _dead := false
 var _bob_t := 0.0
 var _dash_sfx: AudioStreamPlayer = null
 var _camera_trauma: float = 0.0
+var parry_count: int = 0
 ## 轨道相机状态：水平角 yaw（0 = 相机在玩家 +Z 侧看向 -Z）、俯仰 pitch、距离 dist
 var cam_yaw := 0.0
 var cam_pitch := 0.5339
@@ -172,29 +172,14 @@ func _build_visual() -> void:
 	else:
 		_build_fallback_body()
 
-	# 右臂电能工具（挥击时转动；外观随当前武器切换，见 _update_weapon_visual）
+	# 右臂武器挂点（挥击时转动；不同武器由 _rebuild_weapon_model 生成独立模型）
 	weapon_pivot = Node3D.new()
 	# 武器挂点：真机模型右手位置（原 1.75m 换算 0.54, 0.84, -0.16；按 1.9m 身高等比略抬）
 	weapon_pivot.position = Vector3(0.59, 0.91, -0.17)
 	visual.add_child(weapon_pivot)
-
-	arm_node = MeshInstance3D.new()
-	arm_mesh = BoxMesh.new()
-	arm_mesh.size = Vector3(0.12, 0.12, 0.85)
-	arm_mat = _mat(Color(0.55, 0.9, 1.0), 1.0)
-	arm_mesh.material = arm_mat
-	arm_node.mesh = arm_mesh
-	arm_node.position = Vector3(0, 0, -0.42)
-	weapon_pivot.add_child(arm_node)
-
-	tip_node = MeshInstance3D.new()
-	tip_mesh = BoxMesh.new()
-	tip_mesh.size = Vector3(0.22, 0.22, 0.22)
-	tip_mat = _mat(Color(1.0, 0.8, 0.3), 2.0)
-	tip_mesh.material = tip_mat
-	tip_node.mesh = tip_mesh
-	tip_node.position = Vector3(0, 0, -0.88)
-	weapon_pivot.add_child(tip_node)
+	weapon_model = Node3D.new()
+	weapon_model.name = "WeaponModel"
+	weapon_pivot.add_child(weapon_model)
 
 	# 整个外观（含挂在 visual 下的 Hitbox）统一放大
 	visual.scale = Vector3.ONE * BODY_SCALE
@@ -268,30 +253,191 @@ func _apply_weapon(show_text: bool) -> void:
 
 
 func _update_weapon_visual() -> void:
-	if arm_mesh == null or tip_mesh == null:
+	if weapon_pivot == null:
 		return
+	if weapon_model != null and is_instance_valid(weapon_model):
+		weapon_pivot.remove_child(weapon_model)
+		weapon_model.queue_free()
+	_weapon_glow_mats.clear()
+	_weapon_spin_nodes.clear()
+	tip_node = null
+	weapon_model = Node3D.new()
+	weapon_model.name = "WeaponModel"
+	weapon_pivot.add_child(weapon_model)
 	match GameState.active_weapon:
 		"pulse_blade":
-			_style_weapon(Vector3(0.12, 0.12, 1.1), Vector3(0.28, 0.28, 0.28), Color(0.4, 0.95, 1.0), 1.8, Color(1.0, 0.86, 0.35), 2.6)
+			_build_pulse_blade()
 		"overload_spear":
-			_style_weapon(Vector3(0.08, 0.08, 1.4), Vector3(0.16, 0.16, 0.34), Color(0.72, 0.9, 1.0), 1.6, Color(0.85, 0.95, 1.0), 3.0)
+			_build_overload_spear()
 		"purify_hammer":
-			_style_weapon(Vector3(0.1, 0.1, 0.55), Vector3(0.48, 0.46, 0.42), Color(0.5, 0.55, 0.6), 0.4, Color(1.0, 0.72, 0.25), 2.4)
+			_build_purify_hammer()
 		_:
-			_style_weapon(Vector3(0.12, 0.12, 0.85), Vector3(0.22, 0.22, 0.22), Color(0.55, 0.9, 1.0), 1.0, Color(1.0, 0.8, 0.3), 2.0)
+			_build_standard_tool()
 
 
-func _style_weapon(arm_size: Vector3, tip_size: Vector3, arm_color: Color, arm_emission: float, tip_color: Color, tip_emission: float) -> void:
-	arm_mesh.size = arm_size
-	arm_node.position = Vector3(0, 0, -arm_size.z * 0.5)
-	arm_mat.albedo_color = arm_color
-	arm_mat.emission = arm_color
-	arm_mat.emission_energy_multiplier = arm_emission
-	tip_mesh.size = tip_size
-	tip_node.position = Vector3(0, 0, -(arm_size.z + tip_size.z * 0.5 - 0.02))
-	tip_mat.albedo_color = tip_color
-	tip_mat.emission = tip_color
-	tip_mat.emission_energy_multiplier = tip_emission
+# =====================================================================
+# 武器建模（程序化几何体，全部沿 -Z 朝前；不同武器轮廓 / 长度 / 发光点不同）
+# =====================================================================
+
+func _weapon_material(color: Color, emission: float = 0.0, metallic: float = 0.3, roughness: float = 0.5) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.metallic = metallic
+	m.roughness = roughness
+	if emission > 0.0:
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = emission
+	return m
+
+
+func _weapon_glow(color: Color, emission: float = 2.4) -> StandardMaterial3D:
+	var m := _weapon_material(color, emission, 0.1, 0.35)
+	m.set_meta("base_emission", emission)
+	_weapon_glow_mats.append(m)
+	return m
+
+
+func _add_weapon_part(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material, node_name: String = "", rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation = rot
+	if node_name != "":
+		mi.name = node_name
+	if mat != null:
+		mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+
+func _wbox(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, node_name: String = "", rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	return _add_weapon_part(parent, mesh, pos, mat, node_name, rot)
+
+
+func _wcyl(parent: Node3D, radius: float, height: float, pos: Vector3, mat: Material, node_name: String = "", rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	return _add_weapon_part(parent, mesh, pos, mat, node_name, rot)
+
+
+func _wcone(parent: Node3D, top_radius: float, bottom_radius: float, height: float, pos: Vector3, mat: Material, node_name: String = "", rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = top_radius
+	mesh.bottom_radius = bottom_radius
+	mesh.height = height
+	return _add_weapon_part(parent, mesh, pos, mat, node_name, rot)
+
+
+func _wsphere(parent: Node3D, radius: float, pos: Vector3, mat: Material, node_name: String = "") -> MeshInstance3D:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	return _add_weapon_part(parent, mesh, pos, mat, node_name)
+
+
+func _wtorus(parent: Node3D, inner: float, outer: float, pos: Vector3, mat: Material, node_name: String = "", rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = inner
+	mesh.outer_radius = outer
+	mesh.rings = 20
+	mesh.ring_segments = 6
+	return _add_weapon_part(parent, mesh, pos, mat, node_name, rot)
+
+
+func _build_standard_tool() -> void:
+	## 标准检修工具：短握把 + 电机壳 + 方形机身 + 凿头
+	var root := weapon_model
+	var dark := _weapon_material(Color(0.15, 0.18, 0.21), 0.0, 0.55, 0.4)
+	var metal := _weapon_material(Color(0.62, 0.68, 0.72), 0.0, 0.65, 0.35)
+	var grip := _weapon_material(Color(0.07, 0.09, 0.11), 0.0, 0.1, 0.9)
+	var glow := _weapon_glow(Color(0.35, 0.85, 1.0), 2.2)
+	var amber := _weapon_glow(Color(1.0, 0.8, 0.3), 2.6)
+	_wbox(root, Vector3(0.11, 0.14, 0.26), Vector3(0, 0, -0.10), grip, "ToolGrip")
+	_wcyl(root, 0.075, 0.28, Vector3(0, 0, -0.34), dark, "ToolMotor", Vector3(deg_to_rad(-90), 0, 0))
+	_wbox(root, Vector3(0.16, 0.16, 0.30), Vector3(0, 0, -0.56), metal, "ToolBody")
+	for i in 3:
+		_wbox(root, Vector3(0.19, 0.03, 0.05), Vector3(0, 0, -0.48 - float(i) * 0.07), dark)
+	_wbox(root, Vector3(0.06, 0.03, 0.16), Vector3(0.085, 0.06, -0.34), glow, "ToolLight")
+	_wcone(root, 0.02, 0.065, 0.24, Vector3(0, 0, -0.83), metal, "ToolChisel", Vector3(deg_to_rad(-90), 0, 0))
+	tip_node = _wsphere(root, 0.045, Vector3(0, 0, -0.97), amber, "ToolTip")
+
+
+func _build_pulse_blade() -> void:
+	## 脉冲切割刃：握把 + 护手 + 扁平长刃 + 青色刃边 + 发射环
+	var root := weapon_model
+	var metal := _weapon_material(Color(0.58, 0.64, 0.68), 0.0, 0.7, 0.3)
+	var grip := _weapon_material(Color(0.07, 0.09, 0.11), 0.0, 0.1, 0.9)
+	var glow := _weapon_glow(Color(0.35, 0.9, 1.0), 2.8)
+	var amber := _weapon_glow(Color(1.0, 0.78, 0.3), 2.0)
+	_wbox(root, Vector3(0.10, 0.13, 0.28), Vector3(0, 0, -0.12), grip, "BladeGrip")
+	_wbox(root, Vector3(0.40, 0.07, 0.08), Vector3(0, 0, -0.28), metal, "BladeGuard")
+	_wbox(root, Vector3(0.13, 0.035, 1.15), Vector3(0, 0, -0.86), metal, "PulseBladeBlade")
+	_wbox(root, Vector3(0.055, 0.012, 1.02), Vector3(0, 0.026, -0.87), glow, "PulseBladeEdge")
+	_wbox(root, Vector3(0.055, 0.012, 1.02), Vector3(0, -0.026, -0.87), glow, "PulseBladeEdge2")
+	tip_node = _wbox(root, Vector3(0.09, 0.035, 0.16), Vector3(0, 0, -1.49), glow, "PulseBladeTip")
+	var ring := _wtorus(root, 0.075, 0.10, Vector3(0, 0, -0.34), amber, "BladeEmitter", Vector3(deg_to_rad(90), 0, 0))
+	_weapon_spin_nodes.append(ring)
+	ring.set_meta("spin_speed", 2.4)
+	_wbox(root, Vector3(0.24, 0.035, 0.03), Vector3(0, 0, -0.40), amber, "BladeEmitterFin")
+
+
+func _build_overload_spear() -> void:
+	## 高压电矛：长杆 + 后置电容 + 三道发光线圈 + 细长矛头
+	var root := weapon_model
+	var dark := _weapon_material(Color(0.14, 0.17, 0.20), 0.0, 0.55, 0.4)
+	var metal := _weapon_material(Color(0.62, 0.7, 0.74), 0.0, 0.7, 0.3)
+	var grip := _weapon_material(Color(0.07, 0.09, 0.11), 0.0, 0.1, 0.9)
+	var glow := _weapon_glow(Color(0.55, 0.9, 1.0), 3.0)
+	_wcyl(root, 0.035, 1.60, Vector3(0, 0, -0.86), dark, "SpearShaft", Vector3(deg_to_rad(-90), 0, 0))
+	_wcyl(root, 0.055, 0.30, Vector3(0, 0, -0.16), grip, "SpearGrip", Vector3(deg_to_rad(-90), 0, 0))
+	_wbox(root, Vector3(0.13, 0.13, 0.20), Vector3(0, 0, 0.04), metal, "SpearCapacitor")
+	_wbox(root, Vector3(0.05, 0.05, 0.06), Vector3(0, 0, 0.16), glow, "SpearCapacitorTip")
+	_wcone(root, 0.012, 0.095, 0.34, Vector3(0, 0, -1.83), metal, "SpearHead", Vector3(deg_to_rad(-90), 0, 0))
+	tip_node = _wsphere(root, 0.04, Vector3(0, 0, -2.01), glow, "SpearTip")
+	for i in 3:
+		var ring := _wtorus(root, 0.062, 0.09, Vector3(0, 0, -0.55 - float(i) * 0.35), glow, "SpearCoil%d" % i, Vector3(deg_to_rad(90), 0, 0))
+		_weapon_spin_nodes.append(ring)
+		ring.set_meta("spin_speed", 3.0 + float(i) * 0.6)
+	_wbox(root, Vector3(0.22, 0.025, 0.03), Vector3(0, 0, -1.66), glow, "SpearCollar")
+
+
+func _build_purify_hammer() -> void:
+	## 净化重锤：长柄 + 方重锤头 + 贯穿能量核心 + 警示灯
+	var root := weapon_model
+	var dark := _weapon_material(Color(0.13, 0.16, 0.19), 0.0, 0.55, 0.45)
+	var metal := _weapon_material(Color(0.5, 0.56, 0.6), 0.0, 0.65, 0.35)
+	var grip := _weapon_material(Color(0.07, 0.09, 0.11), 0.0, 0.1, 0.9)
+	var glow := _weapon_glow(Color(1.0, 0.7, 0.25), 2.8)
+	var cyan := _weapon_glow(Color(0.35, 0.85, 1.0), 2.0)
+	_wcyl(root, 0.045, 1.15, Vector3(0, 0, -0.62), dark, "HammerShaft", Vector3(deg_to_rad(-90), 0, 0))
+	_wbox(root, Vector3(0.10, 0.12, 0.28), Vector3(0, 0, -0.12), grip, "HammerGrip")
+	_wbox(root, Vector3(0.56, 0.42, 0.30), Vector3(0, 0, -1.24), metal, "HammerHead")
+	_wbox(root, Vector3(0.48, 0.34, 0.05), Vector3(0, 0, -1.41), dark, "HammerFace")
+	_wcyl(root, 0.10, 0.62, Vector3(0, 0, -1.24), glow, "HammerCore", Vector3(0, 0, deg_to_rad(90)))
+	_wbox(root, Vector3(0.62, 0.06, 0.34), Vector3(0, 0.25, -1.24), dark, "HammerTopFin")
+	_wbox(root, Vector3(0.62, 0.06, 0.34), Vector3(0, -0.25, -1.24), dark, "HammerBottomFin")
+	tip_node = _wbox(root, Vector3(0.30, 0.08, 0.04), Vector3(0, 0, -1.44), glow, "HammerTip")
+	_wbox(root, Vector3(0.05, 0.05, 0.16), Vector3(-0.30, 0.16, -1.24), cyan, "HammerLightL")
+	_wbox(root, Vector3(0.05, 0.05, 0.16), Vector3(0.30, 0.16, -1.24), cyan, "HammerLightR")
+	var ring := _wtorus(root, 0.06, 0.085, Vector3(0, 0, -0.96), glow, "HammerRing", Vector3(deg_to_rad(90), 0, 0))
+	_weapon_spin_nodes.append(ring)
+	ring.set_meta("spin_speed", 1.8)
+
+
+func _update_weapon_animation(delta: float) -> void:
+	_weapon_anim_t += delta
+	for m in _weapon_glow_mats:
+		if is_instance_valid(m):
+			var base: float = float(m.get_meta("base_emission", 2.4))
+			m.emission_energy_multiplier = base * (0.85 + 0.20 * sin(_weapon_anim_t * 4.0))
+	for n in _weapon_spin_nodes:
+		if is_instance_valid(n):
+			n.rotate_z(delta * float(n.get_meta("spin_speed", 2.0)))
 
 
 # =====================================================================
@@ -315,6 +461,7 @@ func _physics_process(delta: float) -> void:
 	skill_cd.tick(delta)
 	GameState.skill_cd_remaining = skill_cd.remaining
 	GameState.skill_cd_total = skill_cd.total
+	_update_weapon_animation(delta)
 
 	if _flash_timer > 0.0:
 		_flash_timer -= delta
@@ -393,6 +540,7 @@ func _physics_process(delta: float) -> void:
 		swing_timer -= delta
 		hitbox.set_active(true)
 		_process_hits()
+		_try_parry_projectiles()
 		var t: float = 1.0 - clampf(swing_timer / swing_window, 0.0, 1.0)
 		weapon_pivot.rotation.y = lerp_angle(deg_to_rad(55.0), deg_to_rad(-75.0), t)
 	else:
@@ -615,6 +763,22 @@ func _play_swing_sfx() -> void:
 			pitch = 0.78
 			vol = -1.0
 	AudioManager.play_sfx_global("blade_swing", vol, pitch)
+
+
+func _try_parry_projectiles() -> void:
+	## 挥击窗口内，落入前方判定范围的敌方弹幕会被弹反回射手
+	if swing_timer <= 0.0 or hitbox == null or hitbox_shape == null:
+		return
+	var center: Vector3 = hitbox.global_position
+	var reach: float = hitbox_shape.radius + 0.7
+	for proj in get_tree().get_nodes_in_group("enemy_projectiles"):
+		if not is_instance_valid(proj):
+			continue
+		if proj.global_position.distance_to(center) > reach:
+			continue
+		if proj.has_method("deflect") and proj.deflect(self):
+			parry_count += 1
+			HitFeedback.parry(proj.global_position, GameState.active_weapon, self)
 
 
 func _process_hits() -> void:
