@@ -25,10 +25,11 @@
 - 武器系统：4 把武器（标准电能工具 / 脉冲电刃 / 过载电矛 / 净化重锤），`1`–`4` 选槽位、`Q` 快速切换；HUD 右侧「当前装备」面板实时显示武器 / 盔甲 / 靴子属性，底部武器栏高亮当前槽位。
 - 所有敌人（3 种普通怪 + Boss + 3 个泄能节点）头顶均有跟随相机朝向的血条，受伤即时缩短，死亡自动隐藏。
 - **人物与道具比例（人类身高比例）**：角色 / 敌人 / 道具全部回到 **1:1 米制**（`BODY_SCALE` / `MODEL_SCALE` = 1.0）：机甲（真机模型）高 **1.75m**、无人机 / 浮游体约 1.5m、电容兽约 1.9m、Boss 约 3.3m；信标 / 能源节点 / 终端 / 拾取物 / 区域门（6.0×4.4m）同尺度。碰撞模型同步：玩家胶囊 0.45×1.7（中心 0.85）、无人机碰撞 0.4×1.2 / 受击盒 0.85、攻击判定半径 1.45；交互半径 2.8–2.9m、净化脉冲 4.6m、冲刺 4.0m、相机 (0,5.6,7.4)，敌人侦测 / 攻击 / 重砸 / 污染波范围一并回到人类尺度（见 `data/enemies.json`、`data/level_up.json`）。
+- **人物动作（程序化）**：`scripts/player/MechaAnimator.gd` + `tests/ActionCapture.tscn`。真机模型是 36 个扁平 mesh、无骨骼无动画，且每个 mesh 都横跨全身，无法按节点拆出手脚，因此按状态驱动刚性变换：`idle` 待机呼吸 → `run` 步频起伏 / 侧摆 / 前倾 / 肩部扭转 → `dash` 俯冲前倾 + 双推进器尾焰 → `attack` 上身扭转 + 武器前刺 → `hit` 后仰抖动 → `death` 侧倒。动画器只写 `visual.position.y / rotation.x / rotation.z`、`MechaModel.rotation.y`、`weapon_pivot.position`，**不碰** PlayerController 负责的朝向、闪白缩放、挥击窗口与身高换算；六种姿态实机截图见 `.workbuddy/screenshots/action_*.png`。
 - **整岛任务地图 + 任务链（重新设计的任务）**：以用户提供的**整张岛屿模型**为真相源，新增 `data/missions.json` —— 每个点位同时记录整岛模型坐标（`island_pos`，同一张全岛图）与关卡局部米制坐标（`pos`），换算见 `tools/mission_map.py`；五区共 **20 步任务链 / 9 处任务地标**，按真实地貌重新分配：码头调度塔简报、光伏西块→中部→东块三处汇流箱、风电北坡/东端风机基座、储能站「盖娅」日志与储能舱列阵、岛心母巢外环锚点。**任务按顺序推进**：只有当前地标可交互（`MissionSite` 按 E 校准），清怪 / 拾装备 / 重启节点 / 击败 Boss 等计数型目标允许提前达成、轮到时自动结算；全部完成才净化区域、开启区域门。关卡不再硬编码点位，统一由 `LevelBase._apply_mission_layout()` 读数据生成。总览图与坐标表见 [`docs/全岛任务地图.md`](docs/全岛任务地图.md)。
 - **音效与 BGM（全量版）**：`addons/qingyu_audio` 场景感知音频包（Kenney CC0）——7 个音效包 35 个逻辑音效 / 106 个变体 + 8 首 BGM，`AudioManager` 按真实度加权随机挑变体并避免连续重复；`AudioAutoWire` 自动接线按钮点击音；按区域切 explore / combat / boss，主区域净化后切回 explore，死亡切 gameover，结局切 contaminated；已接线事件：武器挥击（按武器变调）、命中材质（金属 / 软质 / 重击 / 护盾）、玩家受击、冲刺推进器、无人机电击、浮游体射击、电容兽蓄力低吼与重砸、Boss 污染波 / 召唤 / 护盾命中 / 破碎 / 重置、净化脉冲、升级 / 拾取装备 / 重启节点、芯片 / 区域门、脚步循环。
 - **进入下一关**：本区任务链全部完成才净化、区域门才开启；原三项条件（重启能源节点、击败所有怪物、拾取所有装备）仍是任务链中的步骤。左侧「区域目标」面板上半部是**动态任务清单**（当前任务 ▶ 高亮 + 方位距离，√ 已完成、· 待办），下半部保留三条件汇总（`×/√ 重启能源节点`、`击败所有怪物 1/3`、`拾取所有装备 0/1`）。
-- 自动化测试 267 项全过：伤害公式、升级曲线、装备与武器加成、武器切换、HUD 实时属性、区域解锁、掉落、关卡生成、人物碰撞、体型与碰撞模型（1.75m 人类尺度：玩家胶囊 0.45×1.7 / 敌人碰撞与受击盒 / 交互半径 2.9m）、**地形碰撞**（障碍盒数量 / 玩家被建筑挡住 / 被岸线挡住不落海 / 开阔地畅通 / 五关玩法点位不在障碍盒内且在场地边界内）、**场景细节**（动态海水着色器 / 程序化天空 / 模型水面材质替换 / 区域门能量场开启后收起）、**地图素材合规与地图细节**（军机剔除报告 / 原位检修平台 / 导向光带与箭头 / 岸线警示灯 / 装饰不参与碰撞）、通行条件与区域目标面板、**整岛任务地图**（5 区 / 20 步任务链 / 9 处地标、整岛↔局部坐标换算、点位在真实陆地栅格且不压建筑、与 regions.json 编成一致）、**任务链顺序推进**（越序交互无效、当前地标按 E 完成、HUD 动态清单高亮）、重进已净化区不刷怪、Hitbox 命中、区域净化与门解锁、芯片拾取、死亡重试、信标传送、Boss 三节点破盾、敌人头顶血条（含泄能节点）、结局。
+- 自动化测试 288 项全过：伤害公式、升级曲线、装备与武器加成、武器切换、HUD 实时属性、区域解锁、掉落、关卡生成、人物碰撞、体型与碰撞模型（1.75m 人类尺度：玩家胶囊 0.45×1.7 / 敌人碰撞与受击盒 / 交互半径 2.9m）、**地形碰撞**（障碍盒数量 / 玩家被建筑挡住 / 被岸线挡住不落海 / 开阔地畅通 / 五关玩法点位不在障碍盒内且在场地边界内）、**场景细节**（动态海水着色器 / 程序化天空 / 模型水面材质替换 / 区域门能量场开启后收起）、**地图素材合规与地图细节**（军机剔除报告 / 原位检修平台 / 导向光带与箭头 / 岸线警示灯 / 装饰不参与碰撞）、通行条件与区域目标面板、**整岛任务地图**（5 区 / 20 步任务链 / 9 处地标、整岛↔局部坐标换算、点位在真实陆地栅格且不压建筑、与 regions.json 编成一致）、**任务链顺序推进**（越序交互无效、当前地标按 E 完成、HUD 动态清单高亮）、重进已净化区不刷怪、Hitbox 命中、区域净化与门解锁、芯片拾取、死亡重试、信标传送、Boss 三节点破盾、敌人头顶血条（含泄能节点）、结局。
 
 **运行**
 
@@ -36,7 +37,7 @@
 # 用编辑器打开（或 Godot 4.8 导入工程后按 F5）
 godot --path .
 
-# 无头自动化测试（267 项）
+# 无头自动化测试（288 项）
 godot --headless --path . res://tests/TestRunner.tscn
 ```
 
@@ -59,7 +60,7 @@ godot --headless --path . res://tests/TestRunner.tscn
 | 2.8 存档重试 | `scripts/systems/SaveSystem.gd` | 存档点写 `user://save.json`；死亡保留等级装备、仅重置当前区怪 |
 | 2.9 UI / 剧情 | `HUD.gd` / `Dialog.gd` / `ResultPanel.gd` | HUD、属性面板高亮、当前装备面板（武器 / 盔甲 / 靴子属性实时刷新）、武器栏、伤害飘字、盖娅日志、结局与通关统计 |
 | 音效 / BGM | `addons/qingyu_audio/scripts/AudioManager.gd` · `AudioAutoWire.gd`（Autoload） | 场景感知全量音效包：35 逻辑音效 / 106 变体（按真实度加权挑变体）+ 8 首 BGM；区域 → explore / combat / boss，死亡 → gameover，结局 → contaminated；`AudioAutoWire` 自动接按钮点击音；其余事件在脚本里 `play_sfx_global` 接线（Kenney CC0） |
-| 五、测试 | `tests/TestRunner.gd` · `tests/测试记录.md` · `tests/人工验收清单.md` | T1–T7 / B1–B5 已逐条回填并挂真实断言名，267 项全过（含任务链、整岛点位校核、地图细节、能量不足 / 冷却中按技能边界），记录见 `tests/测试记录.md` 第 3 轮；真人验收项见人工验收清单 |
+| 五、测试 | `tests/TestRunner.gd` · `tests/测试记录.md` · `tests/人工验收清单.md` · `tests/ActionCapture.tscn` | T1–T7 / B1–B5 已逐条回填并挂真实断言名，288 项全过（含任务链、整岛点位校核、地图细节、能量不足 / 冷却中按技能边界、玩家六种动作姿态），记录见 `tests/测试记录.md`；真人验收项见人工验收清单 |
 
 > 初版偏差：`Main.tscn` 作为常驻容器切换区域子场景（场景仍是独立 `.tscn`，`GameState` 仍为唯一真相源），替代技术文档 2.7 的 `change_scene_to_file`；输入映射已写入 `project.godot`，可用 `tools/setup_input_map.gd` 重新生成。
 
@@ -115,12 +116,12 @@ qingyu-zero/
 │   ├── player/Player.tscn           # 玩家「青鸾-07」
 │   ├── enemies/                     # Drone / Wisp / CapacitorBeast / NestBoss
 │   ├── levels/                      # Dock / SolarArray / WindSlope / StorageCore / NestBoss
-│   ├── props/                       # Chip / Equipment / Beacon / RegionGate / PowerNode / MissionSite / MissionSite
+│   ├── props/                       # Chip / Equipment / Beacon / RegionGate / PowerNode / MissionSite
 │   └── ui/                          # HUD / Dialog / ResultPanel / BeaconMenu
 ├── addons/qingyu_audio/             # 全量音效包：AudioManager + AudioAutoWire + 7 包 35 音效（106 变体）+ 8 BGM
 ├── scripts/
 │   ├── autoload/GameState.gd        # 全局状态单例（唯一真相源）
-│   ├── player/PlayerController.gd
+│   ├── player/                      # PlayerController（移动/战斗/朝向）+ MechaAnimator（程序化动作）
 │   ├── combat/                      # DamageCalculator / Hitbox / Hurtbox / SkillCooldown
 │   ├── enemies/                     # EnemyBase / Drone / Wisp / CapacitorBeast / NestBoss / EnergyNode / Projectile
 │   ├── systems/                     # Main / LevelBase / EquipmentSystem / DropSystem / SaveSystem / LevelSystem / MissionSystem / Interactable / FloatingText
@@ -134,8 +135,9 @@ qingyu-zero/
 ├── tests/
 │   ├── 测试记录.md                   # T1–T7 / B1–B5 验收回填 + 各轮执行记录
 │   ├── 人工验收清单.md               # 真人过一遍的项目（演示录屏 / 手感 / 帧率 / 音效实听 / 提交目录）
-│   ├── TestRunner.tscn / .gd        # 无头自动化测试（267 项）
-│   └── Capture.tscn / .gd           # 开发用截图脚本
+│   ├── TestRunner.tscn / .gd        # 无头自动化测试（288 项）
+│   ├── Capture.tscn / .gd           # 开发用截图脚本
+│   └── ActionCapture.tscn / .gd     # 六种动作姿态截图（action_*.png）
 └── tools/
     ├── validate_config.py           # 校验 data/*.json 与分工配置
     ├── setup_input_map.gd           # 生成 project.godot 输入映射
@@ -184,7 +186,7 @@ cd qingyu-zero
 
 python tools/validate_config.py                 # 校验数值表与分工配置（只用标准库）
 godot --path .                                  # 运行初版原型（Godot 4.8）
-godot --headless --path . res://tests/TestRunner.tscn   # 无头自动化测试（267 项）
+godot --headless --path . res://tests/TestRunner.tscn   # 无头自动化测试（288 项）
 ```
 
 1. 读一遍 `docs/` 里的两份文档，再打开 [`team/roles.yaml`](team/roles.yaml) 找到自己的角色。

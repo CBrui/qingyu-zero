@@ -39,6 +39,7 @@ func _ready() -> void:
 	await _test_enemy_sfx()
 	await _test_integration()
 	await _test_hp_bar()
+	await _test_animator()
 	print("-".repeat(60))
 	print("通过 %d 项，失败 %d 项" % [passed, failed])
 	print("RESULT: " + ("ALL PASS" if failed == 0 else "FAILED"))
@@ -176,6 +177,82 @@ func _tap_key(code: int) -> void:
 	await _frames(4)
 	Input.parse_input_event(_key_event(code, false))
 	await _frames(2)
+
+
+# =====================================================================
+# 玩家程序化动作（MechaAnimator）
+# =====================================================================
+
+func _test_animator() -> void:
+	print("\n== 玩家程序化动作（idle / run / dash / attack / hit / death） ==")
+	GameState.reset_new_game()
+	var packed: PackedScene = load("res://scenes/player/Player.tscn")
+	var p: Node = packed.instantiate()
+	get_tree().root.add_child(p)
+	await _frames(6)
+	var anim: Node = p.animator
+	_check(anim != null and anim.has_method("current_state"), "玩家挂载 MechaAnimator 动作组件")
+	_check(p.visual.get_node_or_null("DashFlame") != null and p.visual.get_node_or_null("DashFlame2") != null, "双推进器尾焰 DashFlame / DashFlame2 已生成")
+
+	# idle：呼吸起伏
+	await _frames(20)
+	_check(anim.current_state() == "idle", "静止时进入 idle 待机动作", anim.current_state())
+	_check(absf(p.visual.position.y) > 0.001, "idle 有呼吸起伏（visual.position.y）", str(p.visual.position.y))
+
+	# run：步频起伏 + 侧摆 + 前倾
+	Input.action_press("move_forward")
+	await _frames(24)
+	_check(anim.current_state() == "run", "移动时进入 run 动作", anim.current_state())
+	_check(absf(p.visual.rotation.z) > 0.005, "run 有左右侧摆（rotation.z）", str(p.visual.rotation.z))
+	_check(p.visual.rotation.x < -0.02, "run 有前倾（rotation.x）", str(p.visual.rotation.x))
+	Input.action_release("move_forward")
+	await _frames(10)
+
+	# dash：前倾 + 尾焰
+	p.dash_timer = 0.18
+	await _frames(6)
+	_check(anim.current_state() == "dash", "冲刺时进入 dash 动作", anim.current_state())
+	_check(p.visual.rotation.x < -0.12, "dash 明显前倾", str(p.visual.rotation.x))
+	_check(p.visual.get_node("DashFlame").visible and p.visual.get_node("DashFlame2").visible, "dash 双尾焰可见")
+	p.dash_timer = 0.0
+	await _frames(10)
+	_check(not p.visual.get_node("DashFlame").visible, "冲刺结束尾焰收起")
+
+	# attack：武器前刺
+	p.swing_timer = p.swing_window
+	var max_twist := 0.0
+	for i in 6:
+		await _frames(1)
+		max_twist = maxf(max_twist, absf(p.visual.get_node("MechaModel").rotation.y - PI))
+	_check(anim.current_state() == "attack", "挥击时进入 attack 动作", anim.current_state())
+	_check(p.weapon_pivot.position.z < -0.16, "attack 武器前刺（weapon_pivot.position.z）", str(p.weapon_pivot.position.z))
+	_check(max_twist > 0.05, "attack 上身扭转（MechaModel.rotation.y 偏离基准 PI）", str(max_twist))
+	p.swing_timer = 0.0
+	await _frames(10)
+
+	# hit：后仰
+	p.invincible_timer = 0.4
+	p._flash_timer = 0.12
+	await _frames(4)
+	_check(anim.current_state() == "hit", "受击时进入 hit 动作", anim.current_state())
+	_check(p.visual.rotation.x > 0.02, "hit 后仰（rotation.x）", str(p.visual.rotation.x))
+	p.invincible_timer = 0.0
+	p._flash_timer = 0.0
+	await _frames(10)
+
+	# death：前倒
+	p._dead = true
+	await _frames(40)
+	_check(anim.current_state() == "death", "死亡时进入 death 动作", anim.current_state())
+	_check(p.visual.rotation.z < -0.8, "death 侧倒（rotation.z，俯视可辨识）", str(p.visual.rotation.z))
+	_check(p.visual.rotation.x < -0.3, "death 前俯（rotation.x）", str(p.visual.rotation.x))
+
+	# 动作组件不占用 PlayerController 负责的属性
+	_check(_approx(p.visual.get_node("MechaModel").scale.x, 0.7, 0.01), "动作组件不改机甲身高换算 scale")
+	_check(_approx(p.visual.scale.x, 1.0), "动作组件不改 visual.scale（闪白由 PlayerController 管）")
+	AudioManager.stop_footstep_loop()
+	p.queue_free()
+	await _frames(3)
 
 
 # =====================================================================

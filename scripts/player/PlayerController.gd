@@ -1,5 +1,7 @@
 extends CharacterBody3D
 class_name PlayerController
+
+const MechaAnimatorScript := preload("res://scripts/player/MechaAnimator.gd")
 ## 玩家机甲「青鸾-07」（技术文档 2.1 / 2.2）
 ## 移动：WASD 相对相机朝向；相机：弹簧平滑跟随（top_level + lerp）；冲刺：Shift 耗能；
 ## 攻击：J（Hitbox 判定）；技能：K「净化脉冲」（AoE）；交互：E
@@ -27,6 +29,7 @@ var skill_radius := SKILL_RADIUS
 var camera: Camera3D
 var visual: Node3D
 var weapon_pivot: Node3D
+var animator: MechaAnimatorScript
 var arm_node: MeshInstance3D
 var tip_node: MeshInstance3D
 var arm_mesh: BoxMesh
@@ -157,6 +160,12 @@ func _build_visual() -> void:
 
 	# 整个外观（含挂在 visual 下的 Hitbox）统一放大
 	visual.scale = Vector3.ONE * BODY_SCALE
+
+	# 程序化动作（模型无骨骼，按状态驱动刚性变换 + 冲刺尾焰）
+	animator = MechaAnimatorScript.new()
+	animator.name = "MechaAnimator"
+	add_child(animator)
+	animator.setup(self)
 
 
 ## 灰盒替身（模型缺失时的兜底）：胶囊身体 + 面罩 + 能量核心 + 肩部净化模块
