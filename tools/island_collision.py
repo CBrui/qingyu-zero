@@ -32,7 +32,8 @@ SCALE = 0.28698
 LAND_MIN_Y = 9.5
 FLAT_WATER_MAX_THICKNESS = 2.0
 
-CELL = 1.0                  # 栅格边长（米）
+CELL = 0.5                  # 栅格边长（米）：2026-12-25 从 1m 加密到 0.5m，避免建筑碰撞盒缩进墙体
+OBSTACLE_MARGIN = 0.25      # 障碍盒四周外扩（米）：= CELL/2，保证碰撞盒边界永远不缩进建筑内部（不穿模）
 OBSTACLE_HEIGHT = 0.7       # 高出地面超过此值视为障碍（角色 2.7m，抬腿过不去）
 LAND_SURFACE_MIN = -0.25    # 陆地表面低于此值的格子算海（岸坡不算陆地）
 SHORE_THICKNESS = 0.8       # 岸线围墙厚度（米，中心压在陆地边缘上）
@@ -251,7 +252,10 @@ def build_region(rid, meta):
         h = max(occ[(i + di, j + dj)] for dj in range(d) for di in range(w))
         cx = (i + w * 0.5) * CELL
         cz = (j + d * 0.5) * CELL
-        obstacles.append([round(cx, 2), round(cz, 2), round(w * CELL, 2), round(d * CELL, 2), round(h, 2)])
+        # 外扩 OBSTACLE_MARGIN：栅格中心采样最多会缩进建筑 0.5 格，外扩半个格距后碰撞盒
+        # 一定落在墙体外侧（最多多出 0.5m 的缓冲），机甲（胶囊半径 0.6m）贴墙也不会穿模
+        obstacles.append([round(cx, 2), round(cz, 2), round(w * CELL + OBSTACLE_MARGIN * 2, 2),
+                          round(d * CELL + OBSTACLE_MARGIN * 2, 2), round(h, 2)])
     obstacles.sort(key=lambda r: (-r[2] * r[3], r[1], r[0]))
     shore = shore_boxes(land, CELL)
     return {
@@ -269,6 +273,7 @@ def main():
     out = {
         "meta": {
             "cell": CELL,
+            "obstacle_margin": OBSTACLE_MARGIN,
             "obstacle_height": OBSTACLE_HEIGHT,
             "shore_thickness": SHORE_THICKNESS,
             "shore_height": SHORE_HEIGHT,

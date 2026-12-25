@@ -55,9 +55,10 @@ func _ready() -> void:
 	collision_mask = 1 | 4
 	floor_snap_length = 0.3
 
+	# 碰撞胶囊按机甲实际宽度设定：真机模型宽 1.21m（肩宽）→ 半径 0.60m，贴墙时肩甲不会插进建筑
 	var col := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.48 * BODY_SCALE
+	capsule.radius = 0.60 * BODY_SCALE
 	capsule.height = 1.85 * BODY_SCALE
 	col.shape = capsule
 	col.position = Vector3(0, 0.925 * BODY_SCALE, 0)
@@ -352,7 +353,8 @@ func _physics_process(delta: float) -> void:
 		weapon_pivot.rotation.y = lerp_angle(deg_to_rad(55.0), deg_to_rad(-75.0), t)
 	else:
 		hitbox.set_active(false)
-		weapon_pivot.rotation.y = lerp_angle(weapon_pivot.rotation.y, deg_to_rad(15.0), 12.0 * delta)
+		# 待机 55°：工具斜持在身前不朝正前方伸，贴墙时刃尖也不会戳进建筑（挥击起手同为 55°，衔接自然）
+		weapon_pivot.rotation.y = lerp_angle(weapon_pivot.rotation.y, deg_to_rad(55.0), 12.0 * delta)
 
 
 func _apply_gravity(delta: float) -> void:
