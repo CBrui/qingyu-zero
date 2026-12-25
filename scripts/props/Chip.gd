@@ -1,15 +1,14 @@
 extends Node3D
 class_name EnergyChip
-## 能量芯片（经验掉落）：靠近吸附，拾取后 add_exp（技术文档 2.5）
-
+## 能量芯片：靠近吸附，拾取后恢复能量
 var value: int = 15
 var _mi: MeshInstance3D
 var _t: float = 0.0
 var _collected: bool = false
 
 
-func setup(exp_value: int) -> void:
-	value = exp_value
+func setup(energy_value: int) -> void:
+	value = energy_value
 
 
 func _ready() -> void:
@@ -53,6 +52,6 @@ func _collect() -> void:
 		return
 	_collected = true
 	AudioManager.play_sfx_global("pickup_chip")
-	GameState.add_exp(value)
-	FloatingText.spawn(get_parent(), global_position + Vector3(0, 0.9, 0), "+%d 经验" % value, Color(1.0, 0.85, 0.35), 34)
+	GameState.regen_energy(value)
+	FloatingText.spawn(get_parent(), global_position + Vector3(0, 0.9, 0), "+%d 能量" % value, Color(1.0, 0.85, 0.35), 34)
 	queue_free()

@@ -13,7 +13,6 @@ const STATE_DEFEATED := "DEFEATED"
 var state: String = STATE_SHIELDED
 var nodes: Array = []
 var node_hp: float = 60.0
-var node_defense: float = 0.0
 var node_radius: float = 5.6
 var shield: MeshInstance3D
 var core_mesh_instance: MeshInstance3D
@@ -48,7 +47,6 @@ func _ready() -> void:
 	free_on_death = false
 	shield_reduction = float(params.get("shield_damage_reduction", 0.9))
 	node_hp = float(params.get("node_hp", 60.0))
-	node_defense = float(params.get("node_defense", 0.0))
 	wave_interval = float(params.get("wave_interval", 8.0))
 	wave_radius = float(params.get("wave_radius", 6.0))
 	wave_damage = float(params.get("wave_damage", 14.0))
@@ -99,7 +97,7 @@ func _spawn_nodes() -> void:
 		var n := EnergyNode.new()
 		get_parent().add_child(n)
 		n.global_position = global_position + offset
-		n.setup(node_hp, node_defense)
+		n.setup(node_hp)
 		n.destroyed.connect(_on_node_destroyed)
 		nodes.append(n)
 
@@ -288,6 +286,5 @@ func die() -> void:
 	for n in nodes:
 		if is_instance_valid(n):
 			n.queue_free()
-	GameState.add_exp(exp_reward)
 	FloatingText.spawn(get_parent(), global_position + Vector3(0, 6.0, 0), "污染母巢 已平息", Color(0.5, 1.0, 0.8), 60)
 	died.emit(self)

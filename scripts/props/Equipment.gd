@@ -89,14 +89,8 @@ func interact(_player: Node) -> void:
 			GameState.toast("获得武器「%s」—— 按 %d 切换 · Q 快速切换" % [
 				GameState.equipment_name(item_id), int(item_def.get("weapon_slot", 1))])
 		else:
-			var stats: Dictionary = {
-				"max_hp": GameState.stat_max_hp,
-				"attack": GameState.stat_attack,
-				"defense": GameState.stat_defense,
-				"speed": GameState.stat_speed,
-			}
-			GameState.toast("已装备「%s」—— 攻击 %d · 防御 %d · 速度 %.1f" % [
-				GameState.equipment_name(item_id), int(stats.attack), int(stats.defense), float(stats.speed)])
+			GameState.toast("已装备「%s」—— 生命 %d · 攻击 %d" % [
+				GameState.equipment_name(item_id), int(round(GameState.stat_max_hp)), int(round(GameState.stat_attack))])
 		FloatingText.spawn(get_parent(), global_position + Vector3(0, 1.8, 0), "已装备", Color(1.0, 0.85, 0.35), 40)
 	picked_up.emit(item_id)
 	queue_free()

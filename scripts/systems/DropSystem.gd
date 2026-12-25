@@ -18,7 +18,7 @@ static func roll(def: Dictionary, rng: RandomNumberGenerator, dropped_once: Arra
 	return out
 
 
-static func spawn_drops(level: Node, pos: Vector3, drops: Array, exp_reward: int) -> void:
+static func spawn_drops(level: Node, pos: Vector3, drops: Array) -> void:
 	if level == null or not is_instance_valid(level):
 		return
 	var chip_scene: PackedScene = load("res://scenes/props/Chip.tscn")
@@ -27,12 +27,11 @@ static func spawn_drops(level: Node, pos: Vector3, drops: Array, exp_reward: int
 		var item: String = String(d.get("item", ""))
 		var amount: int = max(1, int(d.get("amount", 1)))
 		if item == "chip_energy":
-			var per_chip: int = max(1, int(ceil(float(exp_reward) / float(amount))))
 			for i in amount:
 				var chip := chip_scene.instantiate()
 				level.add_child(chip)
 				chip.global_position = pos + Vector3(randf_range(-0.6, 0.6), 0.6, randf_range(-0.6, 0.6))
-				chip.setup(per_chip)
+				chip.setup(15)
 		else:
 			var eq := equip_scene.instantiate()
 			level.add_child(eq)

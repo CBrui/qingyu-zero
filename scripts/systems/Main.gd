@@ -54,7 +54,6 @@ func _ready() -> void:
 	beacon_menu.closed.connect(_on_beacon_closed)
 
 	GameState.player_died.connect(_on_player_died)
-	GameState.level_up.connect(_on_level_up)
 	GameState.region_cleared.connect(_on_region_cleared)
 
 	GameState.reset_new_game()
@@ -166,11 +165,6 @@ func _on_retry_pressed() -> void:
 
 func _on_quit_pressed() -> void:
 	get_tree().quit()
-
-
-func _on_level_up(new_level: int) -> void:
-	GameState.toast("升级！等级 %d —— 生命 / 攻击 / 防御 / 速度提升" % new_level)
-	AudioManager.play_sfx_global("powerup", -3.0)
 
 
 func _on_region_cleared(region_id: String) -> void:

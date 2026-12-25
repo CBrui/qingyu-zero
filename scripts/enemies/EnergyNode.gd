@@ -10,7 +10,6 @@ const MODEL_SCALE := 1.0
 
 var max_hp: float = 60.0
 var hp: float = 60.0
-var defense: float = 0.0
 var dead: bool = false
 var hurt_radius: float = 1.25
 var _visual: Node3D
@@ -21,10 +20,9 @@ var _hp_bar: Node3D
 var _hp_fill: MeshInstance3D
 
 
-func setup(hp_value: float, def_value: float, radius: float = 1.25) -> void:
+func setup(hp_value: float, radius: float = 1.25) -> void:
 	max_hp = hp_value
 	hp = hp_value
-	defense = def_value
 	hurt_radius = radius
 	_update_hp_bar()
 
@@ -110,10 +108,6 @@ func _update_hp_bar() -> void:
 	var ratio: float = clampf(hp / max_hp, 0.0, 1.0)
 	_hp_fill.scale.x = maxf(ratio, 0.0001)
 	_hp_fill.position.x = 1.1 * MODEL_SCALE * (1.0 - ratio) * 0.5
-
-
-func get_defense() -> float:
-	return defense
 
 
 func get_hit_center() -> Vector3:
