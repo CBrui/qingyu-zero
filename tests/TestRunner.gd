@@ -38,6 +38,7 @@ func _ready() -> void:
 	GameState.toast_requested.connect(_on_toast)
 	await _test_audio()
 	await _test_enemy_sfx()
+	await _test_hit_feedback()
 	await _test_integration()
 	await _test_hp_bar()
 	print("-".repeat(60))
@@ -536,6 +537,60 @@ func _test_audio() -> void:
 	_check(rules_ok, "自动接线规则引用的音效都存在")
 	_check(bool(AudioAutoWire.cfg.get("auto_ui_click", false)), "按钮点击音自动接线开启")
 	_check(float(AudioAutoWire.cfg.get("footstep", {}).get("velocity_threshold", 0.0)) > 20.0, "自动脚步阈值 80 远高于玩家移速（6.5 m/s），脚步仍由 PlayerController 手动控制")
+
+
+func _test_hit_feedback() -> void:
+	print("\n== 打击反馈：金属打铁 / 血肉砍杀 / 重甲钝击 ==")
+	var holder := Node3D.new()
+	holder.name = "HitFeedbackHolder"
+	get_tree().root.add_child(holder)
+	var attacker := Node3D.new()
+	attacker.name = "HitFeedbackAttacker"
+	holder.add_child(attacker)
+	attacker.global_position = Vector3(0, 0, -2)
+
+	# 无人机：金属音 + 火花 + 击退
+	var drone: Node = load("res://scenes/enemies/Drone.tscn").instantiate()
+	holder.add_child(drone)
+	drone.setup("drone", "dock")
+	drone.global_position = Vector3.ZERO
+	await _frames(1)
+	_reset_sfx_counts()
+	HitFeedback.play(drone, 10, false, attacker, "standard_tool")
+	await _frames(1)
+	_check(_sfx_count("hit_metal") == 1 and _sfx_count("hit_soft") == 0, "无人机命中：金属音（hit_metal）", "metal=%d soft=%d" % [_sfx_count("hit_metal"), _sfx_count("hit_soft")])
+	_check((drone.get("_knockback") as Vector3).length() > 0.1, "无人机命中：击退")
+	_check(holder.get_node_or_null("HitSparks") != null, "无人机命中：火花特效")
+
+	# 污染浮游体：软质砍肉音 + 溅射 + 挤压 + 更强击退
+	var wisp: Node = load("res://scenes/enemies/Wisp.tscn").instantiate()
+	holder.add_child(wisp)
+	wisp.setup("wisp", "dock")
+	wisp.global_position = Vector3(0, 0, 2)
+	await _frames(1)
+	_reset_sfx_counts()
+	HitFeedback.play(wisp, 10, false, attacker, "pulse_blade")
+	await _frames(1)
+	_check(_sfx_count("hit_soft") == 1 and _sfx_count("hit_metal") == 0, "污染体命中：砍肉音（hit_soft）", "soft=%d metal=%d" % [_sfx_count("hit_soft"), _sfx_count("hit_metal")])
+	_check((wisp.get("_knockback") as Vector3).length() > (drone.get("_knockback") as Vector3).length(), "污染体命中：击退强于无人机")
+	_check(holder.get_node_or_null("HitFlesh") != null and float(wisp.get("_squash_timer")) > 0.0, "污染体命中：血肉溅射与挤压形变")
+
+	# 过载电容兽：重击闷响 + 装甲金属音 + 冲击环
+	var beast: Node = load("res://scenes/enemies/CapacitorBeast.tscn").instantiate()
+	holder.add_child(beast)
+	beast.setup("capacitor_beast", "dock")
+	beast.global_position = Vector3(0, 0, 4)
+	await _frames(1)
+	_reset_sfx_counts()
+	HitFeedback.play(beast, 20, false, attacker, "purify_hammer")
+	await _frames(1)
+	_check(_sfx_count("hit_heavy") == 1 and _sfx_count("hit_metal") == 1, "电容兽命中：重击 + 金属装甲音", "heavy=%d metal=%d" % [_sfx_count("hit_heavy"), _sfx_count("hit_metal")])
+	_check(holder.get_node_or_null("HitShockwave") != null, "电容兽命中：冲击环")
+
+	for c in holder.get_children():
+		if is_instance_valid(c):
+			c.queue_free()
+	await _frames(1)
 
 
 func _test_enemy_sfx() -> void:

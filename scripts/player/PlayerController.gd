@@ -43,6 +43,7 @@ var _flash_timer := 0.0
 var _dead := false
 var _bob_t := 0.0
 var _dash_sfx: AudioStreamPlayer = null
+var _camera_trauma: float = 0.0
 
 
 func _ready() -> void:
@@ -353,11 +354,20 @@ func _apply_gravity(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 
 
+func add_camera_shake(amount: float) -> void:
+	_camera_trauma = clampf(_camera_trauma + amount, 0.0, 1.0)
+
+
 func _update_camera(delta: float) -> void:
 	var target := global_position + CAM_OFFSET
 	var k: float = 1.0 - exp(-7.0 * delta)
 	camera.global_position = camera.global_position.lerp(target, k)
 	camera.look_at(global_position + Vector3(0, 1.2 * BODY_SCALE, 0), Vector3.UP)
+	_camera_trauma = maxf(0.0, _camera_trauma - delta * 2.4)
+	if _camera_trauma > 0.001:
+		var s: float = _camera_trauma * _camera_trauma
+		camera.global_position += Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * (0.5 * s)
+		camera.rotate_object_local(Vector3.FORWARD, randf_range(-1.0, 1.0) * 0.04 * s)
 
 
 # =====================================================================
@@ -395,26 +405,6 @@ func _play_swing_sfx() -> void:
 	AudioManager.play_sfx_global("blade_swing", vol, pitch)
 
 
-## 命中音（impact 包）：按目标材质选音 —— 无人机 / 节点 → 金属，浮游体 → 软质，电容兽 → 重击
-func _play_hit_sfx(target: Node) -> void:
-	var eid: String = String(target.get("enemy_id")) if target.get("enemy_id") != null else ""
-	var key: String = "hit_metal"
-	match eid:
-		"drone":
-			key = "hit_metal"
-		"wisp":
-			key = "hit_soft"
-		"capacitor_beast":
-			key = "hit_heavy"
-		"nest_boss":
-			if String(target.get("state")) == "SHIELDED":
-				return  # 护盾命中音由 NestBoss.modify_incoming_damage 播 boss_shield_hit
-			key = "hit_metal"
-		_:
-			key = "hit_metal" if eid.is_empty() else "hit_medium"
-	AudioManager.play_sfx_global(key, -3.0, randf_range(0.95, 1.06))
-
-
 func _process_hits() -> void:
 	for area in hitbox.get_targets():
 		if not (area is Area3D) or not area.has_method("apply_hit"):
@@ -435,7 +425,7 @@ func _process_hits() -> void:
 			GameState.stat_attack, damage_multiplier, def, combat, GameState.rng.randf(), GameState.rng.randf())
 		if res.get("hit", false):
 			area.apply_hit(int(res.damage), bool(res.crit), self)
-			_play_hit_sfx(target)
+			HitFeedback.play(target, int(res.damage), bool(res.crit), self, GameState.active_weapon)
 			_try_arc_aoe(target, int(res.damage))
 		else:
 			FloatingText.spawn(get_parent(), target.global_position + Vector3(0, 2.1, 0), "MISS", Color(0.78, 0.84, 0.9), 36)
@@ -457,6 +447,7 @@ func _try_arc_aoe(primary: Node, base_damage: int) -> void:
 			var arc_dmg: int = max(1, int(round(float(base_damage) * ratio)))
 			if node.has_method("take_damage"):
 				node.take_damage(arc_dmg, false, self)
+				HitFeedback.play(node, arc_dmg, false, self, "arc_aoe")
 
 
 func _try_skill() -> void:
@@ -486,6 +477,7 @@ func _try_skill() -> void:
 			GameState.rng.randf(), GameState.rng.randf())
 		if res.get("hit", false):
 			node.take_damage(int(res.damage), bool(res.crit), self)
+			HitFeedback.play(node, int(res.damage), bool(res.crit), self, "purify_pulse")
 		else:
 			FloatingText.spawn(get_parent(), node.global_position + Vector3(0, 2.1, 0), "MISS", Color(0.78, 0.84, 0.9), 36)
 

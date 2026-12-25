@@ -116,6 +116,10 @@ func get_defense() -> float:
 	return defense
 
 
+func get_hit_center() -> Vector3:
+	return global_position + Vector3(0, 1.4 * MODEL_SCALE, 0)
+
+
 func take_damage(amount: int, is_crit: bool = false, _source: Node = null) -> void:
 	if dead:
 		return

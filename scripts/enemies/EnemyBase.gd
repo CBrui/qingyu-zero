@@ -34,6 +34,10 @@ var _visual: Node3D
 var _spawn_pos: Vector3
 var _flash_timer: float = 0.0
 var _flashing: bool = false
+var _knockback: Vector3 = Vector3.ZERO
+var _squash_timer: float = 0.0
+var _squash_duration: float = 0.1
+var _squash_scale: Vector3 = Vector3.ONE
 
 # 头顶 3D 血条（子类可覆盖宽度与高度；hp_bar_y < 0 时按体型自动计算）
 var hp_bar_width: float = 1.5
@@ -148,6 +152,39 @@ func get_defense() -> float:
 	return defense
 
 
+func get_hit_center() -> Vector3:
+	return global_position + Vector3(0, hurt_center_y * MODEL_SCALE, 0)
+
+
+func apply_hit_reaction(kind: String, dir: Vector3, force: float, is_crit: bool = false) -> void:
+	## 不同材质的受击反馈：金属轻压缩，血肉明显挤压，重甲几乎不动
+	if dead:
+		return
+	if force > 0.01 and dir.length() > 0.01:
+		_knockback = Vector3(dir.x, 0.0, dir.z).normalized() * force
+	match kind:
+		"flesh":
+			_squash_scale = Vector3(1.22, 0.78, 1.22)
+			_squash_duration = 0.14
+		"heavy":
+			_squash_scale = Vector3(1.04, 0.96, 1.04)
+			_squash_duration = 0.07
+		"metal":
+			_squash_scale = Vector3(1.08, 0.93, 1.08)
+			_squash_duration = 0.08
+		_:
+			_squash_scale = Vector3(1.1, 0.9, 1.1)
+			_squash_duration = 0.1
+	if is_crit:
+		_squash_scale = Vector3(
+			1.0 + (_squash_scale.x - 1.0) * 1.4,
+			1.0 - (1.0 - _squash_scale.y) * 1.4,
+			1.0 + (_squash_scale.z - 1.0) * 1.4)
+	_squash_timer = _squash_duration
+	_flash_timer = maxf(_flash_timer, 0.14)
+	_flashing = true
+
+
 func modify_incoming_damage(amount: int) -> int:
 	return amount
 
@@ -186,10 +223,20 @@ func die() -> void:
 func _process(delta: float) -> void:
 	if _flash_timer > 0.0:
 		_flash_timer -= delta
-		_visual.scale = Vector3.ONE * (MODEL_SCALE * 1.08)
-		if _flash_timer <= 0.0 and _flashing:
+	if _squash_timer > 0.0:
+		_squash_timer -= delta
+		var k: float = clampf(_squash_timer / maxf(0.001, _squash_duration), 0.0, 1.0)
+		var s: Vector3 = Vector3.ONE.lerp(_squash_scale, k)
+		_visual.scale = s * MODEL_SCALE * (1.08 if _flash_timer > 0.0 else 1.0)
+		if _squash_timer <= 0.0:
+			_squash_timer = 0.0
 			_flashing = false
 			_visual.scale = Vector3.ONE * MODEL_SCALE
+	elif _flash_timer > 0.0:
+		_visual.scale = Vector3.ONE * (MODEL_SCALE * 1.08)
+	elif _flashing:
+		_flashing = false
+		_visual.scale = Vector3.ONE * MODEL_SCALE
 	if _hp_bar != null and _hp_bar.visible:
 		var cam := get_viewport().get_camera_3d()
 		if cam != null:
@@ -233,8 +280,10 @@ func dir_to_player() -> Vector3:
 
 
 func move_horizontal(dir: Vector3, spd: float, delta: float) -> void:
-	velocity.x = dir.x * spd
-	velocity.z = dir.z * spd
+	velocity.x = dir.x * spd + _knockback.x
+	velocity.z = dir.z * spd + _knockback.z
+	if _knockback.length_squared() > 0.0001:
+		_knockback = _knockback.move_toward(Vector3.ZERO, 22.0 * delta)
 	if is_on_floor():
 		velocity.y = -0.5
 	else:
